@@ -20,6 +20,7 @@ export async function handleAccount(req: Request, url: URL, user: User) {
     await tx`DELETE FROM words WHERE user_id=${user.id}`;
     await tx`DELETE FROM learning_attempts WHERE user_id=${user.id}`;
     await tx`DELETE FROM learning_tests WHERE user_id=${user.id}`;
+    await tx`DELETE FROM practice_reminders WHERE user_id=${user.id}`;
     const learningKey = crypto.randomUUID();
     await tx`UPDATE users SET xp=0, learning_key=${learningKey} WHERE id=${user.id}`;
     // Old sessions must not re-upload their cached progress after the wipe.

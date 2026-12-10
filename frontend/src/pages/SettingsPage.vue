@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useSpellingApp } from '../appContext'
+import PracticeReminder from '../components/PracticeReminder.vue'
 
 const {
   t, PRESETS, activePreset, pickPreset, theme, fonts, resetTheme, locale, resetAll,
@@ -62,6 +63,7 @@ async function confirmDeletion(removeAccount: boolean) {
         </div>
       </section>
       <section class="panel"><h3>{{ t('defSettings') }}</h3><button class="small" @click="resetAll">{{ t('resetAll') }}</button></section>
+      <PracticeReminder v-if="mode==='auth' && authUser" :key="`${authUser}:${accountMessage}`" />
       <section v-if="mode==='auth'" class="panel account-data" :aria-label="t('accountData')" :aria-busy="resetting">
         <h3>{{ t('accountData') }} · {{ authUser }}</h3>
         <label class="account-password">{{ t('currentPassword') }}<input v-model="accountPassword" class="add-input" type="password" autocomplete="current-password" :disabled="resetting || authLoading || wordSaving || !authUser" /></label>

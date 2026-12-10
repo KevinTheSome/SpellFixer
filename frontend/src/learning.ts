@@ -1,4 +1,4 @@
-export type LearningWord = { word:string; locale:string; difficulty?:number|null; variants?:string[]; exerciseId?:string; skill?:string; caseSensitive?:boolean }
+export type LearningWord = { word:string; locale:string; difficulty?:number|null; variants?:string[]; exerciseId?:string; skill?:string; caseSensitive?:boolean; misspell?:boolean }
 export type WritingExercise = LearningWord & { exerciseId:string; skill:string; kind:'correct_word'|'fill_blank'; prompt:string; incorrect?:string; hint:string; explanation:string; contrast:string }
 export type Curriculum = {skills:{id:string;name:string;rule:string;examples:string[]}[];exercises:WritingExercise[]}
 export type Attempt = LearningWord & { id:string; submitted:string; date:string; day:string; hour:number; session:string; exercise:'practice'|'test'|'daily'|'weak'; assistance:'none'|'hint'|'copy'|'retry'; correct:boolean; standard:string }

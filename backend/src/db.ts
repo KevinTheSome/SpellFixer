@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS attempts (
 
 await sql`ALTER TABLE words ADD COLUMN IF NOT EXISTS locale TEXT NOT NULL DEFAULT 'en'`;
 await sql`ALTER TABLE words ADD COLUMN IF NOT EXISTS saved BOOLEAN NOT NULL DEFAULT TRUE`;
+await sql`ALTER TABLE words ADD COLUMN IF NOT EXISTS misspell BOOLEAN NOT NULL DEFAULT FALSE`;
 await sql`ALTER TABLE words DROP CONSTRAINT IF EXISTS words_user_id_word_key`;
 await sql`CREATE UNIQUE INDEX IF NOT EXISTS words_language_key ON words(user_id, locale, word)`;
 await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS eligible BOOLEAN NOT NULL DEFAULT TRUE`;
@@ -68,6 +69,16 @@ await sql`CREATE TABLE IF NOT EXISTS learning_tests (
 )`;
 await sql`UPDATE learning_attempts SET payload=(payload #>> '{}')::jsonb WHERE jsonb_typeof(payload)='string'`;
 await sql`UPDATE learning_tests SET payload=(payload #>> '{}')::jsonb WHERE jsonb_typeof(payload)='string'`;
+await sql`
+CREATE TABLE IF NOT EXISTS practice_reminders (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  reminder_time TEXT NOT NULL,
+  timezone TEXT NOT NULL,
+  last_sent_day TEXT
+)`;
 
 export async function getUserByToken(token: string) {
   const rows = await sql`

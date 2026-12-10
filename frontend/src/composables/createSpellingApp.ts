@@ -52,7 +52,7 @@ export function createSpellingApp() {
   }
   ensureWStats(words.value)
 
-  const backendWords = ref<{id:number,word:string,locale:string,timesSeen:number,timesCorrect:number}[]>([])
+  const backendWords = ref<Awaited<ReturnType<typeof api.getWords>>>([])
   const mode = ref<'guest'|'auth'>(isLoggedIn() ? 'auth' : 'guest')
   const authUser = ref<string>(api.getUsername())
   const learningKey = ref(api.getLearningKey())
@@ -64,9 +64,15 @@ export function createSpellingApp() {
   const guestExtraWords = ref<LearningWord[]>(JSON.parse(localStorage.getItem('st-extra-words') || '[]'))
   watch(guestLanguages,v=>localStorage.setItem('st-word-languages',JSON.stringify(v)),{deep:true})
   watch(guestExtraWords,v=>localStorage.setItem('st-extra-words',JSON.stringify(v)),{deep:true})
-  const savedWords = computed<LearningWord[]>(() => mode.value==='auth' ? backendWords.value : [...words.value.map(word=>({word,locale:guestLanguages.value[word]??'en'})),...guestExtraWords.value])
+  const savedWords = computed<LearningWord[]>(() => {
+    if (mode.value==='auth') return backendWords.value
+    const extras = new Set(guestExtraWords.value.map(wordKey))
+    const defaults = words.value.map(word=>({word,locale:guestLanguages.value[word]??'en'}))
+    return [...defaults.filter(w=>!extras.has(wordKey(w))), ...guestExtraWords.value]
+  })
+  const misspells = computed(() => savedWords.value.filter(w=>w.misspell))
   const activeWords = ref<LearningWord[]|null>(JSON.parse(localStorage.getItem('st-active-words') || 'null'))
-  const drill = ref<'correct'|'seq'|'rand'|'weak'|'repeat'>((localStorage.getItem(LS_DRILL) as any) || 'correct')
+  const drill = ref<'correct'|'seq'|'rand'|'weak'|'repeat'|'misspells'>((localStorage.getItem(LS_DRILL) as any) || 'correct')
   const contentLocale = ref(drill.value==='correct' ? 'en' : localStorage.getItem(LS_CONTENT_LOCALE) || 'en')
   const curriculum = ref<Curriculum>({skills:[],exercises:[]})
   try {
@@ -76,7 +82,12 @@ export function createSpellingApp() {
   const curriculumLoading=ref(false), curriculumError=ref('')
   const lesson=ref<Lesson|null>(null)
   watch(activeWords,v=>localStorage.setItem('st-active-words',JSON.stringify(v)),{deep:true})
-  const practiceWords = computed(() => lesson.value ? [lesson.value.items[lesson.value.position] ?? lesson.value.items.at(-1)!] : drill.value==='correct' ? curriculum.value.exercises : activeWords.value ?? savedWords.value)
+  const practiceWords = computed(() => {
+    if (lesson.value) return [lesson.value.items[lesson.value.position] ?? lesson.value.items.at(-1)!]
+    if (drill.value==='correct') return curriculum.value.exercises
+    if (drill.value==='misspells') return misspells.value
+    return activeWords.value ?? savedWords.value
+  })
   const displayWords = computed(() => practiceWords.value.map(w=>w.word))
   const idx = ref(Math.floor(Math.random() * displayWords.value.length))
   const input = ref('')
@@ -134,7 +145,7 @@ export function createSpellingApp() {
       const list = entries.map(e => e.word)
       if (!list.length) return
       contentLocale.value = p.locale
-      if(drill.value==='correct') drill.value='rand'
+      if(drill.value==='correct' || drill.value==='misspells') drill.value='rand'
       await nextTick()
       activePackId.value = p.id
       lesson.value=null; reviewQueue.value=[]
@@ -174,7 +185,7 @@ export function createSpellingApp() {
   watch(drill, (v,old) => {
     localStorage.setItem(LS_DRILL,v);covered.value=false
     if(v==='correct') contentLocale.value='en'
-    if(!lesson.value && (v==='correct' || old==='correct')) {idx.value=0;feedback.value='idle';hintShown.value=false;retrying.value=false;reviewQueue.value=[];sessionId.value=crypto.randomUUID()}
+    if(!lesson.value && (v==='correct' || old==='correct' || v==='misspells' || old==='misspells')) {idx.value=0;feedback.value='idle';hintShown.value=false;retrying.value=false;reviewQueue.value=[];sessionId.value=crypto.randomUUID()}
     if(feedback.value==='idle') input.value=''
   })
   const seenCount = computed(() => practiceWords.value.filter(w => getWStat(w.word,w.locale).seen > 0).length)
@@ -385,9 +396,16 @@ export function createSpellingApp() {
     manualPractice();drill.value='correct';contentLocale.value='en'
   }
   function manualPractice() {
-    if(drill.value==='correct') drill.value='rand'
+    if(drill.value==='correct' || drill.value==='misspells') drill.value='rand'
     sessionId.value=crypto.randomUUID()
     lesson.value=null;activeWords.value=null;activePackId.value='';reviewQueue.value=[];idx.value=0;input.value='';feedback.value='idle';hintShown.value=false;retrying.value=false;covered.value=false
+  }
+  function practiceMisspells() {
+    if (drill.value==='misspells' && !lesson.value) return
+    manualPractice()
+    showList.value=false
+    wordError.value='';wordMessage.value=''
+    drill.value='misspells'
   }
   function startLesson(weak=false,list?:(LearningWord & {retry?:boolean})[]) {
     const selected=activeWords.value??savedWords.value.filter(w=>w.locale===contentLocale.value)
@@ -458,30 +476,43 @@ export function createSpellingApp() {
 
   // Personal words: preserve account identity across requests and keep guest data local.
   async function addWord() {
+    if (await saveWord(newWord.value,customLocale.value,confirmCustom.value)) {
+      newWord.value='';confirmCustom.value=false
+    }
+  }
+  async function saveWord(typed:string, lang:string, confirmed:boolean, misspell=false) {
     if (wordSaving.value || resetting.value) return
     const key=owner.value, token=api.getToken()
     const current=()=>owner.value===key && api.getToken()===token
     wordError.value='';wordMessage.value=''
-    const w = normalize(newWord.value)
+    const w = normalize(typed)
     if (!w) return
     if(w.length>50 || !/^[\p{L}\p{M}’'\- ]+$/u.test(w)) {wordError.value=t('invalidWord');return}
-    if (savedWords.value.some(x=>wordKey(x)===wordKey({word:w,locale:customLocale.value}))) {wordError.value=t('duplicateWord');return}
-    if(!wordMeta.value[wordKey({word:w,locale:customLocale.value})] && !confirmCustom.value) {wordError.value=t('confirmWord');return}
+    const word = {word:w,locale:lang}
+    if (!misspell && savedWords.value.some(x=>wordKey(x)===wordKey(word))) {wordError.value=t('duplicateWord');return}
+    if(!wordMeta.value[wordKey(word)] && !confirmed) {wordError.value=t('confirmWord');return}
     wordSaving.value=true
     try {
       if (mode.value==='auth') {
-        await api.addWord(w,customLocale.value,confirmCustom.value)
+        await api.addWord(w,lang,confirmed,misspell)
         if(!current()) return
         const words=await api.getWords()
         if(!current()) return
         backendWords.value = words
       } else {
-        const list=[...guestExtraWords.value,{word:w,locale:customLocale.value}]
+        const list=misspell
+          ? [...guestExtraWords.value.filter(x=>wordKey(x)!==wordKey(word)), {...word,misspell:true}]
+          : [...guestExtraWords.value,word]
         localStorage.setItem('st-extra-words',JSON.stringify(list))
         guestExtraWords.value=list
       }
-      newWord.value='';confirmCustom.value=false;wordMessage.value=t('wordSaved')
-      if (displayWords.value.length===1) idx.value=0
+      wordMessage.value=t('wordSaved')
+      if (misspell && drill.value==='misspells' && !lesson.value) {
+        idx.value=practiceWords.value.findIndex(w=>wordKey(w)===wordKey(word))
+        if (idx.value<0) idx.value=0
+        feedback.value='idle';input.value='';hintShown.value=false;retrying.value=false
+      } else if (displayWords.value.length===1) idx.value=0
+      return true
     } catch(e:any) {
       if(current()) wordError.value=e.message
     } finally {
@@ -655,7 +686,7 @@ export function createSpellingApp() {
       startSession(r)
       if(importGuest.value) {
         if(guest) {store.value.attempts=mergeAttempts(store.value.attempts,guest.attempts);store.value.pending=[...new Set([...store.value.pending,...guest.attempts.map(a=>a.id)])];const tests=guest.tests.map(t=>({...t,owner:r.username}));store.value.tests=[...store.value.tests,...tests];store.value.pendingTests.push(...tests.map(t=>t.id));await persistLearning()}
-        for(const w of guestWords) try{await api.addWord(w.word,w.locale,true)}catch(e:any){if(!e.message.includes('already exists'))authForm.value.error=e.message}
+        for(const w of guestWords) try{await api.addWord(w.word,w.locale,true,w.misspell)}catch(e:any){if(!e.message.includes('already exists'))authForm.value.error=e.message}
       } else for(const word of DEFAULT_WORDS) await api.addWord(word)
       await refreshAuthData(); await refreshBoard()
     } catch(e:any){ authForm.value.error=e.message } finally{ authLoading.value=false }
@@ -677,10 +708,10 @@ export function createSpellingApp() {
     ...i18n, ...appearance, ...statistics, ...selfTest, resetAll,
     view, mode, stats, currentXp, levelInfo, xpPct, accuracy, authUser, authForm, authLoading,
     importGuest, login, register, logout, resetStats, deleteAccountData, resetting, saveState, localSaveFailed, pendingCount, syncLearning, syncError, historyNotice,
-    savedWords, newWord, showList, customLocale, confirmCustom, wordError, wordMessage, wordSaving, addWord, removeWord,
+    savedWords, newWord, showList, customLocale, confirmCustom, wordError, wordMessage, wordSaving, addWord, saveWord, removeWord,
     packs, packsLoading, packsError, activePackId, packApplying, diffLabel, usePack, contentLocale,
     curriculum, curriculumLoading, curriculumError, loadCurriculum, currentExercise, spellingExplanation, writingPractice, lessonSkill, finishTeaching, practiceSkill, practiceMistake,
-    lesson, dueCount, displayWords, startLesson, manualPractice, lessonFirsts, lessonAnswers, lessonNeedsReview,
+    lesson, dueCount, displayWords, startLesson, manualPractice, practiceMisspells, lessonFirsts, lessonAnswers, lessonNeedsReview,
     lessonDelayed, lessonTransfer, nextReview, drill, weakUnlocked, seenCount, speak, hintText, hintShown,
     current, covered, retrying, input, feedback, onSubmit, continueWord, submitted, correctionSpans, practiceFocus, practiceTestMistakes, store,
   }

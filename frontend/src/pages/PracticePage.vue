@@ -3,6 +3,7 @@ import { ref, watch, nextTick } from 'vue'
 import { useSpellingApp } from '../appContext'
 import { eligible } from '../learning'
 import WordManager from '../components/WordManager.vue'
+import MisspellEditor from '../components/MisspellEditor.vue'
 
 const {
   t, locale, langName, contentLocale, dueCount, startLesson, displayWords, lesson, manualPractice,
@@ -11,7 +12,7 @@ const {
   onSubmit, input, feedback, resetting, continueWord, submitted, correctionSpans, practiceFocus,
   showList, savedWords, activePackId, packsLoading, packsError, packs, diffLabel, usePack, packApplying,
   curriculum, curriculumLoading, curriculumError, loadCurriculum, currentExercise, spellingExplanation,
-  writingPractice, lessonSkill, finishTeaching, practiceSkill,
+  writingPractice, lessonSkill, finishTeaching, practiceSkill, practiceMisspells, authUser,
 } = useSpellingApp()
 const spellingInput=ref<HTMLInputElement|null>(null)
 const lessonButton=ref<HTMLButtonElement|null>(null)
@@ -27,7 +28,7 @@ watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();
 <template>
   <main id="center" class="practice-view" :aria-label="t('practice')">
     <div class="practice-workspace">
-      <section class="panel learning-panel">
+      <section v-if="drill!=='misspells' || lesson" class="panel learning-panel">
         <div class="lesson-heading"><div><h2>{{ t('dailyLesson') }}</h2><p class="muted">{{ langName(contentLocale) }} · {{ t('lessonNote') }}</p></div><strong>{{ dueCount }} {{ t('due') }}</strong></div>
         <div class="lesson-actions"><button class="small" @click="startLesson()" :disabled="!displayWords.length || !!lesson && !lesson.complete">{{ t('startDaily') }}</button><button class="small secondary" @click="startLesson(true)" :disabled="!displayWords.length || !!lesson && !lesson.complete">{{ t('weakSpots') }}</button><button class="link" @click="manualPractice">{{ t('manual') }}</button></div>
         <p v-if="lesson && !lesson.complete" class="lesson-progress" role="status">{{ lesson.position+1 }} / {{ lesson.items.length }} <button class="link" @click="manualPractice">{{ t('leaveLesson') }}</button></p>
@@ -45,19 +46,21 @@ watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();
       <section v-if="!lesson?.complete" class="panel practice-session">
         <div v-if="!lesson" class="nav" :aria-label="t('mode')">
           <button :class="{active:drill==='correct'}" :aria-pressed="drill==='correct'" @click="writingPractice">{{ t('correctSpelling') }}</button>
-          <button :class="{active:drill!=='correct'}" :aria-pressed="drill!=='correct'" @click="drill==='correct' && manualPractice()">{{ t('wordDrills') }}</button>
+          <button :class="{active:drill!=='correct' && drill!=='misspells'}" :aria-pressed="drill!=='correct' && drill!=='misspells'" @click="(drill==='correct' || drill==='misspells') && manualPractice()">{{ t('wordDrills') }}</button>
+          <button :class="{active:drill==='misspells'}" :aria-pressed="drill==='misspells'" @click="practiceMisspells">{{ t('yourMisspells') }}</button>
         </div>
-        <div v-if="displayWords.length && !lesson && drill!=='correct'" class="nav" :aria-label="t('wordDrills')">
+        <MisspellEditor v-if="drill==='misspells' && !lesson" :key="authUser" />
+        <div v-if="displayWords.length && !lesson && drill!=='correct' && drill!=='misspells'" class="nav" :aria-label="t('wordDrills')">
           <button :class="{active: drill==='seq'}" @click="drill='seq'">{{ t('seqMode') }}</button>
           <button :class="{active: drill==='rand'}" @click="drill='rand'">{{ t('randMode') }}</button>
           <button :class="{active: drill==='weak'}" @click="drill='weak'" :disabled="!weakUnlocked" :title="weakUnlocked ? '' : t('weakLocked')">{{ t('weakMode') }}</button>
           <button :class="{active: drill==='repeat'}" @click="drill='repeat'">{{ t('repeatMode') }}</button>
         </div>
         <p v-if="drill==='correct' && !lesson" class="muted">{{ t('writingIntro') }}</p>
-        <p v-if="!weakUnlocked && !lesson && drill!=='correct'" class="muted" style="font-size:13px">{{ t('weakLocked') }} ({{ seenCount }}/{{ displayWords.length }})</p>
+        <p v-if="!weakUnlocked && !lesson && drill!=='correct' && drill!=='misspells'" class="muted" style="font-size:13px">{{ t('weakLocked') }} ({{ seenCount }}/{{ displayWords.length }})</p>
         <p v-if="drill==='correct' && curriculumLoading && !displayWords.length" role="status">{{ t('loadingPractice') }}</p>
         <div v-else-if="drill==='correct' && curriculumError" role="alert"><p>{{ curriculumError }}</p><button class="small" @click="loadCurriculum">{{ t('retry') }}</button></div>
-        <div v-else-if="!displayWords.length" class="empty"><p>{{ t('noWords') }}</p></div>
+        <div v-else-if="!displayWords.length" class="empty"><p>{{ t(drill==='misspells' ? 'misspellEmpty' : 'noWords') }}</p></div>
         <section v-else-if="lessonSkill" class="micro-lesson" :aria-label="t('microLesson')">
           <p class="eyebrow">{{ t('microLesson') }}</p>
           <h2>{{ lessonSkill.name }}</h2>
@@ -88,7 +91,7 @@ watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();
               :readonly="feedback!=='idle'" maxlength="200" aria-label="Your spelling"
               :disabled="resetting"
               :aria-describedby="currentExercise ? 'exercise-prompt exercise-instruction' : undefined"
-              autocomplete="off" autocapitalize="off" spellcheck="false"
+              autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
               @paste="(e) => { if (drill === 'repeat') e.preventDefault() }"
               @keydown.meta.v="(e) => { if (drill === 'repeat') e.preventDefault() }"
               @keydown.ctrl.v="(e) => { if (drill === 'repeat') e.preventDefault() }"

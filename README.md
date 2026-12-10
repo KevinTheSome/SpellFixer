@@ -105,6 +105,48 @@ Notes:
 - The Postgres data lives on the `pgdata` volume and survives rebuilds.
   `docker compose down -v` deletes it by design.
 
+## Host on Render and install on Android
+
+1. Create a [Neon](https://neon.com/) project on its free plan. Copy the **direct**
+   Postgres connection string from **Connect** (turn off connection pooling).
+   Keep the TLS parameters in the URL. The API creates its tables on startup.
+   To keep existing account history from another database, restore a backup
+   into Neon before connecting the app. A new database starts empty.
+2. Push this repo to GitHub. In Render, choose **New → Blueprint**, select the
+   repo, and apply [`render.yaml`](render.yaml). Enter the Neon URL as
+   `DATABASE_URL` and `https://spellfixer-api.onrender.com` as `VITE_API_URL`.
+   If Render assigns a different URL, update `VITE_API_URL` on the **static
+   site** and redeploy it. Check the API URL plus `/health` for `{"ok":true}`.
+   Keep `DATABASE_URL` on the API service only.
+3. Open the static site's HTTPS URL in Chrome on Android and use **⋮ → Install
+   app** (or **Add to Home screen → Install**).
+
+The static site and API use Render's free tiers; Neon persists the account
+data. The free API can take about a minute to wake after inactivity.
+
+### Enable daily notifications
+
+This is optional. The installed app works before push is configured.
+
+1. In `backend/`, run `bun install` and `bunx web-push generate-vapid-keys`.
+   In the Render **API service**, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`
+   and `VAPID_SUBJECT` (for example `mailto:you@example.com`, using your email).
+   Keep the same keys across redeploys. Generate a separate secret with
+   `openssl rand -hex 32`, then set it as `REMINDER_JOB_SECRET` on the API.
+2. In GitHub **Settings → Secrets and variables → Actions**, add the same
+   `REMINDER_JOB_SECRET` as a repository **secret** and the API's HTTPS URL
+   as a repository **variable** named `REMINDER_API_URL`. The
+   **Send practice reminders** workflow must be on the default branch. It
+   runs hourly, or you can run it manually from the Actions tab.
+3. Sign in to SpellFixer on the phone, go to **Settings → Daily practice
+   reminder**, choose a local time, and allow Chrome notifications when you
+   save. There is one receiving device per account; saving from another
+   device moves reminders there.
+
+The workflow sends at most one reminder per local day when there is no synced
+practice that day. Delivery is approximate: the next hourly run checks for
+reminders, and GitHub can delay runs or pause them on inactive public repos.
+
 ## Test
 
 Backend unit tests + typecheck (no network):
@@ -195,6 +237,10 @@ Rebuild the backend image afterwards so the new files are served from docker.
 - **My words:** add words in English, German or Spanish; confirm unusual spellings.
   Guest words stay on this device; account words are saved to the backend.
   “Practice these words” switches from a pack to your saved list.
+- **Your missspells:** enter a typo in Practice, choose a suggested correction
+  or type your own, then save it to My words. The mode drills only the words
+  you added this way. Suggestions use the app server's English, German and
+  Spanish dictionaries; guest users can still add a correction manually offline.
 - **Statistics:** the top Day / Week / Month control filters all sections, including
   the leaderboard. Week and month mean the last 7 and 30 local calendar days.
   The main header still shows lifetime progress; review status retains earlier learning evidence.

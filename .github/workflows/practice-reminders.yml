@@ -1,0 +1,33 @@
+name: Send practice reminders
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: ${{ vars.REMINDER_API_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      REMINDER_API_URL: ${{ vars.REMINDER_API_URL }}
+      REMINDER_JOB_SECRET: ${{ secrets.REMINDER_JOB_SECRET }}
+    steps:
+      - name: Send due reminders
+        run: |
+          test -n "$REMINDER_JOB_SECRET"
+          api_url="${REMINDER_API_URL%/}"
+          # A cold Render service can return a loading page while the API starts.
+          for attempt in {1..12}; do
+            if curl --silent --fail --max-time 10 --proto '=https' "$api_url/health" | jq -e '.ok == true' >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 12 ]; then exit 1; fi
+            sleep 7
+          done
+          curl --silent --show-error --fail --retry 2 --retry-max-time 180 --max-time 100 \
+            --proto '=https' --request POST --header "Authorization: Bearer $REMINDER_JOB_SECRET" \
+            "$api_url/internal/practice-reminders" | jq -e 'select(has("attempted") and has("sent"))'

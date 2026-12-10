@@ -8,6 +8,10 @@ import StatisticsPage from './pages/StatisticsPage.vue'
 import SettingsPage from './pages/SettingsPage.vue'
 
 const { t, view, mode, saveState, localSaveFailed, pendingCount, syncLearning, resetting, syncError, historyNotice } = provideSpellingApp()
+
+navigator.serviceWorker?.addEventListener('message', event => {
+  if (event.data === 'open-practice') view.value = 'practice'
+})
 </script>
 
 <template>

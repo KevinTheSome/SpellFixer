@@ -17,6 +17,7 @@ function mockApi() {
     if(method==='OPTIONS') return route.fulfill({status:204,headers:cors});
     let json:unknown={},status=200;
     if(path==='/api/curriculum') json=curriculum;
+    else if(path==='/api/spelling/suggestions') json={suggestions:['definitely'],correct:false};
     else if(path==='/api/packs' || path==='/api/leaderboard') json=[];
     else if(path==='/api/auth/register' || path==='/api/auth/login') json={token:'writing-test-token',username:request.postDataJSON().username,learningKey:'writing-test-key'};
     else if(path==='/api/me') json={id:1,username:'writing-learner',learningKey:'writing-test-key'};
@@ -60,6 +61,27 @@ async function currentExercise(page:Page) {
   expect(exercise,`Unknown exercise prompt: ${prompt}`).toBeTruthy();
   return exercise!;
 }
+
+test('Your missspells saves the chosen correction and drills only marked words after reload', async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Your missspells',exact:true}).click();
+  await expect(page.getByText('Add a corrected word to start this drill.')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+  await expect(page.getByLabel('Your spelling',{exact:true})).toHaveCount(0);
+  await page.getByLabel('What you wrote').fill('definately');
+  await page.getByRole('button',{name:'Find corrections'}).click();
+  await page.getByRole('button',{name:'definitely',exact:true}).click();
+  await page.getByRole('button',{name:'Add to My words'}).click();
+  await expect(page.getByText('Word saved.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'My words',exact:true}).click();
+  await expect(page.getByRole('button',{name:'remove definitely (en)',exact:true})).toHaveCount(1);
+  await expect(page.getByRole('button',{name:'remove definately (en)',exact:true})).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Your missspells',exact:true})).toHaveAttribute('aria-pressed','true');
+  await answer(page,'definitely');
+  await expect(page.getByRole('button',{name:'Next →',exact:true})).toBeVisible();
+});
 
 test('default practice is typed correction with explanations, assisted retries and a mistake notebook',async({page})=>{
   const audio:string[]=[];

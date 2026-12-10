@@ -39,13 +39,14 @@ test("health, preflight, packs and missing content remain public", async () => {
 
 test("every protected route rejects missing or invalid credentials before querying data", async () => {
   for (const token of ["", "invalid-token"]) {
-    for (const path of ["/api/words", "/api/words/1", "/api/learning", "/api/attempts", "/api/stats", "/api/activity", "/api/account", "/api/account/data"]) {
+    for (const path of ["/api/words", "/api/words/1", "/api/learning", "/api/attempts", "/api/stats", "/api/activity", "/api/account", "/api/account/data", "/api/practice-reminder"]) {
       for (const method of ["GET", "POST", "DELETE"]) {
         expect((await request(path, method, token)).status).toBe(401);
       }
     }
     expect((await request("/api/me", "GET", token)).status).toBe(401);
     expect((await request("/api/auth/logout", "POST", token)).status).toBe(401);
+    expect((await request("/internal/practice-reminders", "POST", token)).status).toBe(404);
   }
   expect(sql).not.toHaveBeenCalled();
 });
@@ -68,6 +69,23 @@ test("auth, word, learning and leaderboard validation survives the split", async
   expect((await request("/api/leaderboard?days=999")).status).toBe(400);
   expect((await request("/api/account", "DELETE", "valid-token", {})).status).toBe(400);
   expect((await request("/api/account/data", "DELETE", "valid-token", { password: [] })).status).toBe(400);
+  expect(sql).not.toHaveBeenCalled();
+});
+
+test("guests can look up corrections in the selected language without writing to the database", async () => {
+  for (const [locale, word, correction] of [
+    ["en", "definately", "definitely"],
+    ["de", "Feler", "Fehler"],
+    ["es", "corazon", "corazón"],
+  ]) {
+    const response = await request("/api/spelling/suggestions", "POST", "", { word, locale });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.correct).toBe(false);
+    expect(result.suggestions).toContain(correction);
+  }
+  const invalid = await request("/api/spelling/suggestions", "POST", "", {word:"two words",locale:"en"});
+  expect(invalid.status).toBe(400);
   expect(sql).not.toHaveBeenCalled();
 });
 
