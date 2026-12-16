@@ -46,14 +46,18 @@ onUnmounted(() => window.removeEventListener('resize', positionAccount))
     <template v-if="mode==='guest'">
       <p class="muted">{{ t('guestNote') }}</p>
       <form @submit.prevent="login" class="auth-row">
+        <p class="collection-note">{{ t('accountPrivacyNote') }}
+          <a href="/?legal=privacy#collection" hreflang="en" target="_blank" rel="noopener">{{ t('collectionNotice') }}</a> ·
+          <a href="/?legal=terms" hreflang="en" target="_blank" rel="noopener">{{ t('termsOfUse') }}</a>
+        </p>
         <label>{{ t('username') }}<input v-model="authForm.username" :placeholder="t('username')" autocomplete="username" class="add-input" autofocus /></label>
         <label>{{ t('password') }}<input v-model="authForm.password" type="password" :placeholder="t('password')" autocomplete="current-password" class="add-input" /></label>
+        <label class="import-choice"><input type="checkbox" v-model="importGuest" :disabled="authLoading" /> {{ t('importGuest') }}</label>
+        <p class="muted">{{ t('importNote') }}</p>
         <div class="auth-actions">
           <button type="submit" :disabled="authLoading" class="small">{{ t('login') }}</button>
           <button type="button" @click="register" :disabled="authLoading" class="small secondary">{{ t('register') }}</button>
         </div>
-        <label class="import-choice"><input type="checkbox" v-model="importGuest" /> {{ t('importGuest') }}</label>
-        <p class="muted">{{ t('importNote') }}</p>
       </form>
     </template>
     <template v-else>

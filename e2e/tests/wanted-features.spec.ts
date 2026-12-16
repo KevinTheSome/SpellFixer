@@ -157,19 +157,44 @@ test('personal words stay local for guests, sync for accounts, remain private an
   await expect(manager.locator('.chips')).not.toContainText('sternenlicht');
 });
 
-test('leaderboard period includes boundary days, excludes assisted/test answers and deduplicates XP',async({request})=>{
+test('leaderboard requires opt-in and ranks eligible XP by period',async({page,request})=>{
   const username=`period_${crypto.randomUUID().slice(0,8)}`;
-  const auth=await (await request.post('http://localhost:3000/api/auth/register',{data:{username,password:'test12345'}})).json();
+  const api='http://localhost:3000/api';
+  const password='test12345';
+  const auth=await (await request.post(`${api}/auth/register`,{data:{username,password}})).json();
   const headers={Authorization:`Bearer ${auth.token}`};
   const day=(ago:number)=>{const d=new Date();d.setDate(d.getDate()-ago);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
   const make=(ago:number,word:string,assistance:Attempt['assistance']='none',exercise:Attempt['exercise']='practice'):Attempt=>({id:crypto.randomUUID(),session:crypto.randomUUID(),word,submitted:word,locale:'en',date:new Date(day(ago)+'T00:00:00').toISOString(),day:day(ago),hour:0,exercise,assistance,correct:true,standard:'default'});
   const attempts=[make(30,'outside'),make(29,'monthly'),make(7,'lastweek'),make(6,'weekly'),make(0,'friend'),make(0,'friend'),make(0,'assisted','copy'),make(0,'tested','none','test')];
   const response=await request.post('http://localhost:3000/api/learning',{headers,data:{learningKey:auth.learningKey,attempts,tests:[]}});
   expect(response.ok(),await response.text()).toBeTruthy();
+  const visibility=`${api}/account/leaderboard`;
+  const lifetime=`${api}/leaderboard?limit=50`;
+  const period=`${lifetime}&days=30&today=${day(0)}`;
+  expect(await (await request.get(visibility,{headers})).json()).toEqual({visible:false});
+  for (const url of [lifetime,period]) {
+    expect(await (await request.get(url)).json()).not.toContainEqual(expect.objectContaining({username}));
+  }
+  await page.addInitScript(session=>localStorage.setItem('st-session',JSON.stringify(session)),auth);
+  await page.goto('/');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByRole('button',{name:'Join public leaderboard',exact:true}).click();
+  await expect(page.getByText('Your leaderboard entry is public.')).toBeVisible();
+  expect(await (await request.get(visibility,{headers})).json()).toEqual({visible:true});
   for (const [days,xp] of [[1,10],[7,20],[30,40]]) {
     const rows=await (await request.get(`http://localhost:3000/api/leaderboard?limit=50&days=${days}&today=${day(0)}`)).json();
     expect(rows.find((r:any)=>r.username===username)).toEqual({username,xp});
   }
   expect((await request.get('http://localhost:3000/api/leaderboard?days=999')).status()).toBe(400);
   expect((await request.get('http://localhost:3000/api/leaderboard?days=7&today=2026-02-31')).status()).toBe(400);
+  expect(await (await request.get(lifetime)).json()).toContainEqual(expect.objectContaining({username}));
+  await page.getByRole('button',{name:'Leave public leaderboard',exact:true}).click();
+  await expect(page.getByText('Your leaderboard entry is private.')).toBeVisible();
+  expect(await (await request.get(visibility,{headers})).json()).toEqual({visible:false});
+  for (const url of [lifetime,period]) {
+    const board=await request.get(url);
+    expect(board.headers()['cache-control']).toBe('no-store');
+    expect(await board.json()).not.toContainEqual(expect.objectContaining({username}));
+  }
+  expect((await request.delete(`${api}/account`,{headers,data:{password}})).ok()).toBeTruthy();
 });

@@ -59,6 +59,9 @@ async function save() {
 <template>
   <div class="misspell-editor" :aria-busy="searching || wordSaving">
     <p class="muted">{{ t('misspellIntro') }}</p>
+    <p class="collection-note">{{ t('suggestionPrivacyNote') }}
+      <a href="/?legal=privacy#collection" hreflang="en" target="_blank" rel="noopener">{{ t('collectionNotice') }}</a>
+    </p>
     <form class="misspell-form" @submit.prevent="suggest">
       <label>{{ t('customLanguage') }}
         <select v-model="language" class="add-input" :disabled="searching || wordSaving">

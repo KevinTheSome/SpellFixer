@@ -27,7 +27,7 @@ const {
       <h3>{{ t('independent') }}</h3>
       <div class="retention-cards"><div><strong>{{ fmtAcc(accOf(periodIndependent.length,periodIndependent.filter(a=>a.correct).length)) }}</strong><span>{{ periodIndependent.length }} {{ t('total') }}</span></div><div><strong>{{ periodReviews.filter(r=>Date.parse(r.due)<=Date.now()).length }}</strong><span>{{ t('due') }}</span></div><div><strong>{{ periodReviews.filter(r=>!r.retained).length }}</strong><span>{{ t('learning') }}</span></div><div><strong>{{ periodReviews.filter(r=>r.retained).length }}</strong><span>{{ t('retained') }}</span></div></div>
       <p class="muted">{{ periodAttempts.filter(a=>!eligible(a)).length }} {{ t('assisted') }} · {{ t('recallNote') }}</p>
-      <h3>{{ t('skillProgress') }}</h3>
+      <h3 id="skill-progress-heading" tabindex="-1">{{ t('skillProgress') }}</h3>
       <p class="muted">{{ t('skillEvidence') }}</p>
       <p v-if="!periodSkills.length" class="muted">{{ t('noSkillEvidence') }}</p>
       <div v-for="skill in periodSkills" :key="skill.skill" class="review-row skill-progress">

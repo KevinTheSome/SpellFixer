@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS tokens (
 )`;
 // A new account or a reset must never inherit an older browser's upload queue.
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS learning_key UUID NOT NULL DEFAULT gen_random_uuid()`;
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS leaderboard_opted_in_at TIMESTAMPTZ`;
 await sql`
 CREATE TABLE IF NOT EXISTS words (
   id SERIAL PRIMARY KEY,

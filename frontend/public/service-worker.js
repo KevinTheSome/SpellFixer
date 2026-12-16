@@ -10,7 +10,11 @@ self.addEventListener('notificationclick', event => {
   event.notification.close()
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    const app = windows.find(client => new URL(client.url).pathname === '/')
+    const app = windows.find(client => {
+      const url = new URL(client.url)
+      const legal = url.searchParams.get('legal')
+      return url.pathname === '/' && legal !== 'privacy' && legal !== 'terms'
+    })
     if (app) {
       app.postMessage('open-practice')
       return app.focus()

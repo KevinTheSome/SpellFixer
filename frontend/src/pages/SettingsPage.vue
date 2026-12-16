@@ -1,16 +1,49 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { api } from '../api'
 import { useSpellingApp } from '../appContext'
 import PracticeReminder from '../components/PracticeReminder.vue'
 
 const {
   t, PRESETS, activePreset, pickPreset, theme, fonts, resetTheme, locale, resetAll,
-  mode, authUser, authLoading, wordSaving, resetting, deleteAccountData,
+  mode, authUser, authLoading, wordSaving, resetting, deleteAccountData, refreshBoard,
+  lesson, canOpenFirstLesson, openFirstLesson,
 } = useSpellingApp()
 const accountPassword = ref('')
 const accountError = ref('')
 const accountMessage = ref('')
 watch(authUser, () => { accountPassword.value=''; accountError.value=''; accountMessage.value='' })
+const leaderboardVisible = ref<boolean>()
+const leaderboardBusy = ref(false)
+const leaderboardError = ref(false)
+const leaderboardSaved = ref(false)
+
+async function updateLeaderboard(visible?: boolean) {
+  const session = api.getToken()
+  if (!session) return
+  leaderboardBusy.value = true
+  leaderboardError.value = false
+  leaderboardSaved.value = false
+  try {
+    const result = await (visible === undefined ? api.leaderboardVisibility() : api.setLeaderboardVisibility(visible))
+    if (api.getToken() !== session) return
+    leaderboardVisible.value = result.visible
+    leaderboardSaved.value = visible !== undefined
+    if (leaderboardSaved.value) void refreshBoard()
+  } catch {
+    if (api.getToken() === session) leaderboardError.value = true
+  } finally {
+    if (api.getToken() === session) leaderboardBusy.value = false
+  }
+}
+
+watch([authUser, accountMessage], () => {
+  leaderboardVisible.value = undefined
+  leaderboardBusy.value = false
+  leaderboardError.value = false
+  leaderboardSaved.value = false
+  if (authUser.value) void updateLeaderboard()
+}, { immediate: true })
 
 async function confirmDeletion(removeAccount: boolean) {
   if (!accountPassword.value || resetting.value) return
@@ -54,6 +87,11 @@ async function confirmDeletion(removeAccount: boolean) {
       <button class="small" @click="resetTheme" style="margin-top:12px">{{ t('resetTheme') }}</button>
     </section>
     <div class="sidebar settings-sidebar">
+      <section class="panel first-lesson-settings">
+        <h3>{{ t('firstLesson') }}</h3>
+        <p>{{ t(lesson && !lesson.complete && !lesson.first ? 'firstLessonFinishCurrent' : 'firstLessonSettingsNote') }}</p>
+        <button class="small" :disabled="!canOpenFirstLesson" @click="openFirstLesson">{{ t('openFirstLesson') }}</button>
+      </section>
       <section class="panel">
         <h3>{{ t('lang') }}</h3>
         <p class="muted" style="margin-bottom:8px">{{ t('appLangNote') }}</p>
@@ -63,6 +101,20 @@ async function confirmDeletion(removeAccount: boolean) {
         </div>
       </section>
       <section class="panel"><h3>{{ t('defSettings') }}</h3><button class="small" @click="resetAll">{{ t('resetAll') }}</button></section>
+      <section class="panel">
+        <h3>{{ t('privacySettings') }}</h3>
+        <p><a href="/?legal=privacy" hreflang="en">{{ t('privacyPolicy') }}</a></p>
+        <template v-if="authUser">
+          <p>{{ t('boardPrivacyNote') }}</p>
+          <button v-if="leaderboardVisible !== undefined" type="button" class="small"
+            :disabled="leaderboardBusy || resetting" @click="updateLeaderboard(!leaderboardVisible)">
+            {{ t(leaderboardVisible ? 'hideOnBoard' : 'showOnBoard') }}
+          </button>
+          <button v-else-if="leaderboardError" type="button" class="small" @click="updateLeaderboard()">{{ t('retry') }}</button>
+          <p v-if="leaderboardError" class="err" role="alert">{{ t('boardPrivacyError') }}</p>
+          <p v-else-if="leaderboardSaved" role="status">{{ t(leaderboardVisible ? 'boardPublic' : 'boardPrivate') }}</p>
+        </template>
+      </section>
       <PracticeReminder v-if="mode==='auth' && authUser" :key="`${authUser}:${accountMessage}`" />
       <section v-if="mode==='auth'" class="panel account-data" :aria-label="t('accountData')" :aria-busy="resetting">
         <h3>{{ t('accountData') }} · {{ authUser }}</h3>
@@ -84,6 +136,8 @@ async function confirmDeletion(removeAccount: boolean) {
 </template>
 
 <style scoped>
+.first-lesson-settings p { margin-bottom:8px; }
+.first-lesson-settings .small { min-height:44px; }
 .account-data h3 { overflow-wrap:anywhere; }
 .account-password { display:flex; flex-direction:column; gap:6px; font-size:13px; }
 .account-password input { min-width:0; font-size:16px; box-sizing:border-box; }

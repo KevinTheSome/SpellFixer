@@ -82,6 +82,7 @@ async function disable() {
       <p v-else-if="!canSubscribe">{{ t('reminderUnsupported') }}</p>
       <form v-else class="reminder-form" @submit.prevent="save">
         <p>{{ t('reminderNote') }}</p>
+        <p>{{ t('reminderPrivacyNote') }} <a href="/?legal=privacy#collection" hreflang="en">{{ t('collectionNotice') }}</a></p>
         <label>{{ t('reminderTime') }} <input v-model="time" type="time" class="add-input" required :disabled="busy" /></label>
         <button class="small" type="submit" :disabled="busy">{{ t('reminderSave') }}</button>
       </form>

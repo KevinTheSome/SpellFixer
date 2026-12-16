@@ -29,7 +29,17 @@ navigator.serviceWorker?.addEventListener('message', event => {
   <StatisticsPage v-else-if="view==='stats'" />
   <SettingsPage v-else />
 
-  <footer class="foot">{{ mode==='auth' ? t('synced')+' · ' : t('offline') }}{{ t('noTracking') }}</footer>
+  <footer class="foot">
+    <span>{{ t(mode === 'auth' ? 'accountSyncNote' : 'guestStorageNote') }}</span>
+    <nav :aria-label="t('footerLinks')">
+      <a href="/?legal=privacy" hreflang="en">{{ t('privacyPolicy') }}</a>
+      <a href="/?legal=privacy#collection" hreflang="en">{{ t('collectionNotice') }}</a>
+      <a href="/?legal=terms" hreflang="en">{{ t('termsOfUse') }}</a>
+      <a href="https://github.com/KevinTheSome/SpellFixer" aria-label="SpellFixer on GitHub" rel="noreferrer">
+        <svg width="24" height="24" aria-hidden="true"><use href="/icons.svg#github-icon" /></svg>
+      </a>
+    </nav>
+  </footer>
 </template>
 
 <style src="./styles/app.css"></style>

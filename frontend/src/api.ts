@@ -49,6 +49,9 @@ export const api = {
   resetStats: ()=> req<{learningKey:string}>("/api/stats",{method:"DELETE"}),
   deleteAccountData: (password:string)=> req<Session>("/api/account/data",{method:"DELETE",body:JSON.stringify({password})}),
   deleteAccount: (password:string)=> req<{ok:boolean}>("/api/account",{method:"DELETE",body:JSON.stringify({password})}),
+  leaderboardVisibility: ()=> req<{visible:boolean}>("/api/account/leaderboard"),
+  setLeaderboardVisibility: (visible:boolean)=> req<{visible:boolean}>(
+    "/api/account/leaderboard", {method:"POST",body:JSON.stringify({visible})}),
   practiceReminder: () => req<{publicKey:string|null,time:string|null,timezone:string|null}>("/api/practice-reminder"),
   saveReminder: (time:string, timezone:string, subscription:PushSubscriptionJSON) => req<{ok:boolean}>(
     "/api/practice-reminder", {method:"POST",body:JSON.stringify({time,timezone,subscription})}),

@@ -1,5 +1,6 @@
 {
   "name": "spelling-backend",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {

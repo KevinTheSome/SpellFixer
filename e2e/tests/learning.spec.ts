@@ -64,6 +64,7 @@ test('guest import, failed-save retry, idempotent sync and cross-device test his
   const user=`sync_${crypto.randomUUID().slice(0,8)}`;
   await page.getByRole('button',{name:'Account',exact:true}).click();
   await page.getByPlaceholder('username',{exact:true}).fill(user);await page.getByPlaceholder('password',{exact:true}).fill('test12345');
+  await page.getByRole('checkbox',{name:'Import guest words, answers and tests when registering'}).check();
   await page.getByRole('button',{name:'Register',exact:true}).click();
   await expect(page.locator('.authbar')).toContainText(`Synced as ${user}`);
   await expect(page.locator('.save-status')).toContainText('Progress saved');

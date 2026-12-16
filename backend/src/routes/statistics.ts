@@ -44,6 +44,7 @@ async function dayActivity(userId: number, nDays: number, anchor?: string) {
 // Public: guest XP stays in localStorage, never listed.
 export async function handleLeaderboard(req: Request, url: URL) {
   if (url.pathname !== "/api/leaderboard" || req.method !== "GET") return;
+  const noCache = { "Cache-Control": "no-store" };
   const n = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 10));
   if (url.searchParams.has('days')) {
     const days=Number(url.searchParams.get('days')), today=url.searchParams.get('today') || fmtDay(new Date());
@@ -52,13 +53,15 @@ export async function handleLeaderboard(req: Request, url: URL) {
     const rows=await sql`
       SELECT u.username, COUNT(DISTINCT (a.word_id,a.day))*${XP_PER_CORRECT} AS xp
       FROM users u JOIN words w ON w.user_id=u.id JOIN attempts a ON a.word_id=w.id
-      WHERE a.eligible AND a.exercise<>'test' AND a.correct=1 AND a.day>=${start.toISOString().slice(0,10)} AND a.day<=${today}
+      WHERE u.leaderboard_opted_in_at IS NOT NULL AND a.eligible AND a.exercise<>'test'
+        AND a.correct=1 AND a.day>=${start.toISOString().slice(0,10)} AND a.day<=${today}
       GROUP BY u.id ORDER BY xp DESC, u.username ASC LIMIT ${n}`;
-    return json(rows.map((r:any)=>({username:r.username,xp:num(r.xp)})));
+    return json(rows.map((r:any)=>({username:r.username,xp:num(r.xp)})), 200, noCache);
   }
   const rows = await sql`
-    SELECT username, xp FROM users ORDER BY xp DESC, username ASC LIMIT ${n}`;
-  return json((rows as any[]).map(r => ({ username: r.username, xp: num(r.xp) })));
+    SELECT username, xp FROM users WHERE leaderboard_opted_in_at IS NOT NULL
+    ORDER BY xp DESC, username ASC LIMIT ${n}`;
+  return json(rows.map((r: { username: string; xp: number }) => ({ username: r.username, xp: num(r.xp) })), 200, noCache);
 }
 
 export async function handleStatistics(req: Request, url: URL, user: User) {

@@ -1,11 +1,9 @@
 import { createApp } from 'vue'
 import './style.css'
-import App from './App.vue'
 
-createApp(App).mount('#app')
-
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/service-worker.js').catch(() => {
-    console.warn('SpellFixer could not register its notification worker.')
-  })
+const page = new URLSearchParams(location.search).get('legal')
+if (page === 'privacy' || page === 'terms') {
+  void import('./pages/LegalPage.vue').then(({ default: LegalPage }) => createApp(LegalPage, { page }).mount('#app'))
+} else {
+  void import('./App.vue').then(({ default: App }) => createApp(App).mount('#app'))
 }

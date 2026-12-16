@@ -10,6 +10,61 @@ Works as a guest (offline, browser storage) or with an account (progress synced
 to the server). The text-first pilot is in English. Existing word lists and
 optional dictation remain available in English, German and Spanish.
 
+## Privacy and licensing
+
+The app links to its Privacy Policy, Notice at Collection and Terms of Use in
+English. Guest-history import, public leaderboard participation
+and push reminders are optional. Both leaderboard API variants exclude
+accounts that have not opted in, including existing accounts after upgrade.
+
+### Before publishing the hosted app
+
+Set these public frontend build variables in the hosting dashboard (or in
+`frontend/.env.local` for a local build), then rebuild the frontend:
+
+| Variable | What to provide |
+| --- | --- |
+| `VITE_LEGAL_OPERATOR` | Legal name and contact address of the operator/data controller. |
+| `VITE_PRIVACY_EMAIL` | A monitored private inbox for privacy and support requests. Never send users to public GitHub issues for these requests. |
+| `VITE_PRIVACY_HOSTING_EN` | Hosting/database providers and regions, log and backup retention, and any international transfer safeguards and how to obtain a copy. |
+
+Review the notice against the actual deployment before publishing it. Confirm
+which laws apply, provider data-processing terms and transfer safeguards, any
+required representative or DPO details, and past-12-month California
+collection, disclosure, sale or sharing practices where applicable. Add any
+additional required request channels; verify requests without asking for
+passwords or session tokens. Assign someone to handle access, correction,
+portability, objection and deletion requests within the applicable deadlines.
+Record responses, enforce retention for logs and backups, and have a process
+for handling children’s data and security incidents. Review the policy at least
+annually and whenever data uses change. The repository cannot verify these
+operator obligations or certify a deployment’s compliance.
+
+### License and dependencies
+
+SpellFixer’s original source is [MIT licensed](LICENSE). The browser build
+includes [license notices](frontend/public/licenses.txt). Dependencies,
+third-party assets and trademarks keep their own terms:
+
+| Locked dependency or tool | License |
+| --- | --- |
+| `dictionary-de` 3.0.0 | Dictionary data: GPL-2.0 or GPL-3.0; wrapper: MIT |
+| `dictionary-en` 4.0.0 | MIT and BSD notices |
+| `dictionary-es` 4.0.0 | Dictionary data: GPL-3.0, LGPL-3.0, or MPL-1.1; wrapper: MIT |
+| `web-push` 3.6.7 | MPL-2.0 |
+| `nspell`, `vue`, `vite`, Vue tooling, and direct `@types/*` packages | MIT |
+| `typescript`, `@playwright/test` | Apache-2.0 |
+| Optional, unpinned `edge-tts` maintainer tool | Current upstream metadata: LGPL-3.0-only AND MIT |
+
+The installed transitive packages checked also use MIT, ISC, BSD, Apache-2.0
+or MPL-2.0. The dictionary files are installed separately on the server and
+are absent from the source checkout and browser build. If you distribute a
+backend image containing those packages, retain their notices and satisfy the
+applicable GPL and MPL license and source-availability obligations, along with
+those of the base image. The MIT grant only covers the original project
+material. Review the terms of any generated voice recordings before
+redistributing them.
+
 ## Text-first learning
 
 - **42 exercises, three skills:** common spelling patterns, confusing words,

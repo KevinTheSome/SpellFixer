@@ -234,6 +234,9 @@ test('guest writing history imports to an account without deleting the guest cop
   await page.getByRole('button',{name:'Account',exact:true}).click();
   await page.getByPlaceholder('username',{exact:true}).fill('writing-learner');
   await page.getByPlaceholder('password',{exact:true}).fill('test12345');
+  const importChoice=page.getByRole('checkbox',{name:'Import guest words, answers and tests when registering'});
+  await expect(importChoice).not.toBeChecked();
+  await importChoice.check();
   await page.getByRole('button',{name:'Register',exact:true}).click();
   await expect(page.locator('.save-status')).toContainText('Progress saved');
   await expect.poll(()=>server.account.attempts.length).toBe(1);
@@ -245,4 +248,80 @@ test('guest writing history imports to an account without deleting the guest cop
   await expect(page.locator('.account-trigger')).toContainText('Login');
   await page.getByRole('button',{name:'Statistics',exact:true}).click();
   await expect(page.locator('.skill-progress')).toContainText('1/1');
+});
+
+test('the first lesson teaches a rule, reviews a miss after two sentences, and saves the real results',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Try the first lesson'}).click();
+  await expect(page.getByText('has not → hasn’t')).toBeVisible();
+  await page.getByRole('button',{name:'Put it into practice →'}).click();
+  expect((await currentExercise(page)).exerciseId).toBe('apostrophe_dont_01');
+  await answer(page,'dont');
+  await expect(page.locator('.answer-explanation')).toContainText('do not');
+  await page.getByRole('button',{name:'Continue → review later'}).click();
+  expect((await currentExercise(page)).exerciseId).toBe('apostrophe_were_01');
+  await answer(page,"we're");
+  await page.getByRole('button',{name:'Next →'}).click();
+  expect((await currentExercise(page)).exerciseId).toBe('apostrophe_doesnt_01');
+  await answer(page,"doesn't");
+  await page.getByRole('button',{name:'Next →'}).click();
+  expect((await currentExercise(page)).exerciseId).toBe('apostrophe_dont_01');
+  await answer(page,"don't");
+  await page.getByRole('button',{name:'Next →'}).click();
+  await expect(page.locator('.lesson-summary')).toContainText('Correct without help: 2/3');
+  await expect(page.locator('.lesson-summary')).toContainText('Start daily lesson');
+  await page.getByRole('button',{name:'See my progress'}).click();
+  await expect(page.getByRole('heading',{name:'Progress by skill'})).toBeFocused();
+  await expect(page.locator('.skill-progress')).toContainText('2/3');
+  await expect(page.locator('.notebook-entry')).toContainText('dont');
+});
+
+test('guests can skip with the keyboard, reopen in Settings, and keep answers when they leave',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Skip onboarding'}).press('Enter');
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Try the first lesson'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByRole('button',{name:'Open first lesson'}).click();
+  await expect(page.getByRole('heading',{name:'Learn by fixing one word at a time'})).toBeFocused();
+  await page.getByRole('button',{name:'Try the first lesson'}).click();
+  await page.getByRole('button',{name:'Put it into practice →'}).click();
+  await answer(page,"don't");
+  await page.getByRole('button',{name:'Skip onboarding'}).click();
+  await expect(page.getByRole('button',{name:'Start daily lesson'})).toBeEnabled();
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Try the first lesson'})).toHaveCount(0);
+  const attempts=await page.evaluate(()=>JSON.parse(localStorage.getItem('st-learning')!).guest.attempts);
+  expect(attempts).toEqual([expect.objectContaining({exerciseId:'apostrophe_dont_01',correct:true})]);
+});
+
+test('signup shows the first lesson once and signing in clears a leftover import choice',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  const importChoice=page.getByRole('checkbox',{name:'Import guest words, answers and tests when registering'});
+  async function submitAccount(action:'Register'|'Login') {
+    await page.getByRole('button',{name:'Account',exact:true}).click();
+    if(action==='Login') await importChoice.check();
+    await page.getByPlaceholder('username',{exact:true}).fill('writing-learner');
+    await page.getByPlaceholder('password',{exact:true}).fill('test12345');
+    await page.getByRole('button',{name:action,exact:true}).click();
+    await expect(page.locator('.account-trigger')).toContainText('writing-learner');
+    await page.getByRole('button',{name:'Close',exact:true}).click();
+  }
+  await submitAccount('Register');
+  await expect(page.getByRole('main',{name:'Settings'})).toBeVisible();
+  await page.getByRole('button',{name:'Practice',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Try the first lesson'})).toBeEnabled();
+  await page.getByRole('button',{name:'Skip onboarding'}).click();
+  await page.getByRole('button',{name:'Account',exact:true}).click();
+  await page.getByRole('button',{name:'Logout → guest',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Try the first lesson'})).toBeEnabled();
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await submitAccount('Login');
+  await expect(page.getByRole('button',{name:'Start daily lesson'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Try the first lesson'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Account',exact:true}).click();
+  await page.getByRole('button',{name:'Logout → guest',exact:true}).click();
+  await expect(importChoice).toBeVisible();
+  await expect(importChoice).not.toBeChecked();
 });

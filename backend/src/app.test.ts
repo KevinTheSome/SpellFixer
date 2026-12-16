@@ -39,7 +39,7 @@ test("health, preflight, packs and missing content remain public", async () => {
 
 test("every protected route rejects missing or invalid credentials before querying data", async () => {
   for (const token of ["", "invalid-token"]) {
-    for (const path of ["/api/words", "/api/words/1", "/api/learning", "/api/attempts", "/api/stats", "/api/activity", "/api/account", "/api/account/data", "/api/practice-reminder"]) {
+    for (const path of ["/api/words", "/api/words/1", "/api/learning", "/api/attempts", "/api/stats", "/api/activity", "/api/account", "/api/account/data", "/api/account/leaderboard", "/api/practice-reminder"]) {
       for (const method of ["GET", "POST", "DELETE"]) {
         expect((await request(path, method, token)).status).toBe(401);
       }
@@ -69,6 +69,7 @@ test("auth, word, learning and leaderboard validation survives the split", async
   expect((await request("/api/leaderboard?days=999")).status).toBe(400);
   expect((await request("/api/account", "DELETE", "valid-token", {})).status).toBe(400);
   expect((await request("/api/account/data", "DELETE", "valid-token", { password: [] })).status).toBe(400);
+  expect((await request("/api/account/leaderboard", "POST", "valid-token", { visible: "false" })).status).toBe(400);
   expect(sql).not.toHaveBeenCalled();
 });
 

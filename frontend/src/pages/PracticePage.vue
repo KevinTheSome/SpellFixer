@@ -12,29 +12,78 @@ const {
   onSubmit, input, feedback, resetting, continueWord, submitted, correctionSpans, practiceFocus,
   showList, savedWords, activePackId, packsLoading, packsError, packs, diffLabel, usePack, packApplying,
   curriculum, curriculumLoading, curriculumError, loadCurriculum, currentExercise, spellingExplanation,
-  writingPractice, lessonSkill, finishTeaching, practiceSkill, practiceMisspells, authUser,
+  writingPractice, lessonSkill, finishTeaching, practiceSkill, practiceMisspells, authUser, view,
+  showFirstLessonInvite, firstLessonRequested, firstLessonReady, firstLessonCount, startFirstLesson, skipFirstLesson,
 } = useSpellingApp()
+const practiceMain=ref<HTMLElement|null>(null)
+const welcomeHeading=ref<HTMLElement|null>(null)
 const spellingInput=ref<HTMLInputElement|null>(null)
 const lessonButton=ref<HTMLButtonElement|null>(null)
 const lessonSummary=ref<HTMLElement|null>(null)
-watch([currentExercise, feedback, lessonSkill],async()=>{
+watch([currentExercise, feedback, lessonSkill, ()=>lesson.value?.teaching],async()=>{
   await nextTick()
-  if(lessonSkill.value) lessonButton.value?.focus()
-  else if(feedback.value==='idle') spellingInput.value?.focus({preventScroll:true})
+  if(lesson.value?.teaching) lessonButton.value?.focus()
+  else if(feedback.value==='idle' && !showFirstLessonInvite.value) spellingInput.value?.focus({preventScroll:true})
 })
 watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();lessonSummary.value?.focus()}})
+watch(()=>firstLessonRequested.value && showFirstLessonInvite.value,async requested=>{
+  if(requested){await nextTick();welcomeHeading.value?.focus()}
+},{immediate:true})
+
+async function leaveFirstLesson() {
+  skipFirstLesson()
+  await nextTick()
+  practiceMain.value?.focus({preventScroll:true})
+}
+async function seeFirstLessonProgress() {
+  skipFirstLesson()
+  view.value='stats'
+  await nextTick()
+  const heading=document.getElementById('skill-progress-heading')
+  heading?.scrollIntoView({block:'center'})
+  heading?.focus({preventScroll:true})
+}
 </script>
 
 <template>
-  <main id="center" class="practice-view" :aria-label="t('practice')">
+  <main id="center" ref="practiceMain" class="practice-view" :class="{'first-lesson-active':lesson?.first}" :aria-label="t('practice')" tabindex="-1">
     <div class="practice-workspace">
-      <section v-if="drill!=='misspells' || lesson" class="panel learning-panel">
+      <section v-if="showFirstLessonInvite" class="panel first-lesson-card" aria-labelledby="first-lesson-welcome">
+        <p class="eyebrow">{{ t('firstLessonLabel') }}</p>
+        <h2 id="first-lesson-welcome" ref="welcomeHeading" tabindex="-1">{{ t('firstLessonWelcome') }}</h2>
+        <p>{{ t('firstLessonIntro') }}</p>
+        <p class="first-lesson-note">{{ t('firstLessonLanguages') }}</p>
+        <div class="lesson-actions">
+          <button v-if="firstLessonReady || curriculumLoading" class="cta" :disabled="!firstLessonReady" @click="startFirstLesson">{{ t('tryFirstLesson') }}</button>
+          <button v-else class="small" @click="loadCurriculum">{{ t('retry') }}</button>
+          <button class="link" @click="leaveFirstLesson">{{ t('skipOnboarding') }}</button>
+        </div>
+        <p v-if="curriculumLoading && !firstLessonReady" role="status">{{ t('loadingPractice') }}</p>
+        <p v-else-if="!firstLessonReady" role="alert">{{ curriculumError || t('firstLessonUnavailable') }}</p>
+      </section>
+      <section v-if="lesson?.first && !lesson.complete" class="panel first-lesson-bar" :aria-label="t('firstLesson')">
+        <p role="status">{{ lesson.teaching ? t('firstLessonRuleStep') : retrying ? t('firstLessonReviewStep') : `${t('firstLessonQuestion')} ${lesson.position+1}/${firstLessonCount}` }}</p>
+        <button class="link" @click="leaveFirstLesson">{{ t('skipOnboarding') }}</button>
+      </section>
+      <section v-if="!lesson?.first && (drill!=='misspells' || lesson)" class="panel learning-panel">
         <div class="lesson-heading"><div><h2>{{ t('dailyLesson') }}</h2><p class="muted">{{ langName(contentLocale) }} · {{ t('lessonNote') }}</p></div><strong>{{ dueCount }} {{ t('due') }}</strong></div>
         <div class="lesson-actions"><button class="small" @click="startLesson()" :disabled="!displayWords.length || !!lesson && !lesson.complete">{{ t('startDaily') }}</button><button class="small secondary" @click="startLesson(true)" :disabled="!displayWords.length || !!lesson && !lesson.complete">{{ t('weakSpots') }}</button><button class="link" @click="manualPractice">{{ t('manual') }}</button></div>
         <p v-if="lesson && !lesson.complete" class="lesson-progress" role="status">{{ lesson.position+1 }} / {{ lesson.items.length }} <button class="link" @click="manualPractice">{{ t('leaveLesson') }}</button></p>
         <p v-if="lesson?.focus && !lesson.complete" class="muted">{{ t('practiceFocus') }}: {{ lesson.focus }} · {{ t('patternNote') }}</p>
       </section>
-      <section v-if="lesson?.complete" ref="lessonSummary" class="panel lesson-summary" role="status" tabindex="-1">
+      <section v-if="lesson?.first && lesson.complete" ref="lessonSummary" class="panel lesson-summary first-lesson-card" aria-labelledby="first-lesson-recap" tabindex="-1">
+        <p class="eyebrow">{{ t('firstLesson') }}</p>
+        <h2 id="first-lesson-recap">{{ t('firstLessonFinished') }}</h2>
+        <p role="status">{{ t('firstLessonPractised') }}: <strong>{{ firstLessonCount }}</strong> · {{ t('firstLessonUnassisted') }}: <strong>{{ lessonFirsts.filter(a=>a.correct).length }}/{{ firstLessonCount }}</strong></p>
+        <p v-if="nextReview">{{ t('nextReview') }}: <strong>{{ Date.parse(nextReview)<=Date.now() ? t('firstLessonReviewDue') : new Date(nextReview).toLocaleString(locale) }}</strong></p>
+        <p>{{ t('firstLessonRoutine') }}</p>
+        <p>{{ t('firstLessonSelfCheck') }} <span v-if="lessonFirsts.some(a=>!a.correct)">{{ t('firstLessonMistakes') }}</span></p>
+        <div class="lesson-actions">
+          <button class="cta" @click="seeFirstLessonProgress">{{ t('firstLessonProgress') }}</button>
+          <button class="link" @click="leaveFirstLesson">{{ t('skipOnboarding') }}</button>
+        </div>
+      </section>
+      <section v-else-if="lesson?.complete" ref="lessonSummary" class="panel lesson-summary" role="status" tabindex="-1">
         <h2>{{ t('lessonComplete') }}</h2>
         <p>{{ lesson.items.length }} {{ t('answered') }} · {{ lessonFirsts.filter(a=>a.correct).length }}/{{ lessonFirsts.length }} {{ t('recallSummary') }} · {{ lessonAnswers.filter(a=>!eligible(a)).length }} {{ t('studySummary') }}</p>
         <p>{{ t('reviewNeeded') }}: {{ lessonNeedsReview.map(r=>r.word).join(', ') || '—' }}</p>
@@ -58,9 +107,20 @@ watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();
         </div>
         <p v-if="drill==='correct' && !lesson" class="muted">{{ t('writingIntro') }}</p>
         <p v-if="!weakUnlocked && !lesson && drill!=='correct' && drill!=='misspells'" class="muted" style="font-size:13px">{{ t('weakLocked') }} ({{ seenCount }}/{{ displayWords.length }})</p>
-        <p v-if="drill==='correct' && curriculumLoading && !displayWords.length" role="status">{{ t('loadingPractice') }}</p>
-        <div v-else-if="drill==='correct' && curriculumError" role="alert"><p>{{ curriculumError }}</p><button class="small" @click="loadCurriculum">{{ t('retry') }}</button></div>
+        <template v-if="drill==='correct' && curriculumLoading && !displayWords.length">
+          <p v-if="!showFirstLessonInvite" role="status">{{ t('loadingPractice') }}</p>
+        </template>
+        <template v-else-if="drill==='correct' && curriculumError">
+          <div v-if="!showFirstLessonInvite" role="alert"><p>{{ curriculumError }}</p><button class="small" @click="loadCurriculum">{{ t('retry') }}</button></div>
+        </template>
         <div v-else-if="!displayWords.length" class="empty"><p>{{ t(drill==='misspells' ? 'misspellEmpty' : 'noWords') }}</p></div>
+        <section v-else-if="lesson?.first && lesson.teaching" class="micro-lesson" aria-labelledby="first-lesson-rule">
+          <h2 id="first-lesson-rule">{{ t('firstLessonRule') }}</h2>
+          <p>{{ t('firstLessonCue') }}</p>
+          <p class="first-lesson-example" lang="en">has not → <strong>hasn’t</strong></p>
+          <p>{{ t('firstLessonHowToAnswer') }}</p>
+          <button ref="lessonButton" class="cta" @click="finishTeaching">{{ t('applyRule') }}</button>
+        </section>
         <section v-else-if="lessonSkill" class="micro-lesson" :aria-label="t('microLesson')">
           <p class="eyebrow">{{ t('microLesson') }}</p>
           <h2>{{ lessonSkill.name }}</h2>
@@ -69,10 +129,10 @@ watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();
           <button ref="lessonButton" class="cta" @click="finishTeaching">{{ t('applyRule') }}</button>
         </section>
         <template v-else>
-          <div v-if="currentExercise" class="writing-prompt" lang="en">
+          <div v-if="currentExercise" class="writing-prompt">
             <p class="eyebrow">{{ practiceFocus }}</p>
-            <p id="exercise-prompt" class="sentence-prompt">{{ currentExercise.prompt }}</p>
-            <p v-if="currentExercise.kind==='correct_word'" id="exercise-instruction">{{ t('fixWord') }} <mark>{{ currentExercise.incorrect }}</mark></p>
+            <p id="exercise-prompt" class="sentence-prompt" lang="en">{{ currentExercise.prompt }}</p>
+            <p v-if="currentExercise.kind==='correct_word'" id="exercise-instruction">{{ t('fixWord') }} <mark lang="en">{{ currentExercise.incorrect }}</mark></p>
             <p v-else id="exercise-instruction">{{ t('fillWord') }}</p>
           </div>
           <button v-else class="speak" @click="() => speak()" aria-label="Speak word"><span class="speak-icon">🔊</span> {{ t('listen') }}</button>
@@ -88,7 +148,7 @@ watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();
               v-model="input"
               :placeholder="feedback==='idle' ? t('typeph') : feedback==='correct' ? t('correct') : `${t('was')}: ${current}`"
               :class="['spell', feedback]"
-              :readonly="feedback!=='idle'" maxlength="200" aria-label="Your spelling"
+              :readonly="feedback!=='idle'" maxlength="200" :aria-label="t('yourSpelling')"
               :disabled="resetting"
               :aria-describedby="currentExercise ? 'exercise-prompt exercise-instruction' : undefined"
               autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
@@ -100,26 +160,26 @@ watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();
           </form>
           <button v-if="feedback==='wrong'" class="small secondary" @click="continueWord">{{ t('continueReview') }}</button>
           <div v-if="feedback==='wrong'" class="reveal correction" role="status">
-            <p>{{ t('youWrote') }}: <s>{{ submitted }}</s> · {{ t('reveal') }} <strong>{{ current }}</strong> <button class="link" @click="() => speak()">{{ t('hearAgain') }}</button></p>
+            <p>{{ t('youWrote') }}: <s>{{ submitted }}</s> · {{ t('reveal') }} <strong>{{ current }}</strong> <button v-if="!lesson?.first" class="link" @click="() => speak()">{{ t('hearAgain') }}</button></p>
             <p class="changed-spans"><span v-for="(span,i) in correctionSpans" :key="i">{{ t(({missing:'errorMissing',extra:'errorExtra',substituted:'errorSubstituted',transposed:'errorTransposed'} as const)[span.kind]) }}: <mark>{{ span.expected || '∅' }}</mark> → <s>{{ span.typed || '∅' }}</s> <small>({{ span.position }})</small></span></p>
             <p v-if="hintText"><strong>{{ t('remember') }}:</strong> {{ hintText }}</p>
             <p v-if="practiceFocus" class="muted"><strong>{{ t('practiceFocus') }}:</strong> {{ practiceFocus }}</p>
             <p class="muted">{{ t('reviewSoon') }}</p>
           </div>
           <p v-if="feedback==='correct'" class="ok">{{ t('correct') }}</p>
-          <section v-if="feedback!=='idle' && spellingExplanation" class="answer-explanation" role="status" lang="en">
+          <section v-if="feedback!=='idle' && spellingExplanation" class="answer-explanation" role="status">
             <h3>{{ t('whyCorrect') }}</h3>
-            <p>{{ spellingExplanation.explanation }}</p>
-            <p class="contrast-example">{{ spellingExplanation.contrast }}</p>
+            <p lang="en">{{ spellingExplanation.explanation }}</p>
+            <p class="contrast-example" lang="en">{{ spellingExplanation.contrast }}</p>
           </section>
         </template>
       </section>
     </div>
-    <div class="list-toggle">
+    <div v-if="!lesson?.first" class="list-toggle">
       <button class="link" @click="showList = !showList">{{ showList ? t('hide') : t('manage') }} {{ t('wordList') }} ({{ savedWords.length }})</button>
     </div>
-    <WordManager v-if="showList" />
-    <section class="panel word-packs">
+    <WordManager v-if="showList && !lesson?.first" />
+    <section v-if="!lesson?.first" class="panel word-packs">
       <template v-if="curriculum.skills.length">
         <h3>{{ t('practiceSkill') }}</h3>
         <p class="muted">{{ t('pilotNote') }}</p>
@@ -142,3 +202,35 @@ watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();
     </section>
   </main>
 </template>
+
+<style scoped>
+#center.practice-view.first-lesson-active { grid-template-columns:minmax(0,720px); justify-content:center; }
+.first-lesson-card {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  border-inline-start:3px solid var(--accent);
+}
+.first-lesson-card > p, .first-lesson-bar > p { font-size:16px; }
+.first-lesson-card > .eyebrow { font-size:12px; }
+.first-lesson-note { color:var(--text); }
+.first-lesson-card .lesson-actions { margin-top:4px; }
+.first-lesson-card .cta { white-space:normal; }
+.first-lesson-card .cta:disabled { opacity:0.5; cursor:not-allowed; }
+.first-lesson-bar {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:wrap;
+  padding-block:6px;
+}
+.first-lesson-bar .link { min-height:44px; }
+.first-lesson-example {
+  align-self:start;
+  padding:10px 16px;
+  border-radius:var(--radius-sm);
+  background:var(--fill);
+  font-size:20px;
+}
+</style>

@@ -20,9 +20,11 @@ const LS_HOURS = 'st-hours'
 const LS_WSTATS = 'st-wstats'
 const LS_XP = 'st-xp'
 const LS_DRILL = 'st-drill'
+const LS_FIRST_LESSON = 'st-first-lesson'
+const FIRST_LESSON_IDS = ['apostrophe_dont_01', 'apostrophe_were_01', 'apostrophe_doesnt_01']
 
 type WStat = { seen:number, correct:number }
-type Lesson = {kind:'daily'|'weak';items:(LearningWord & {retry?:boolean})[];position:number;session:string;complete:boolean;focus:string;teaching:boolean;taught:string[]}
+type Lesson = {kind:'daily'|'weak';first?:boolean;items:(LearningWord & {retry?:boolean})[];position:number;session:string;complete:boolean;focus:string;teaching:boolean;taught:string[]}
 function migrateStats(raw: any): Stats {
   return { total:0, correct:0, streak:0, best:0, dayStreak:0, bestDayStreak:0, activeDays:0, xp:0, level:0, xpPrev:0, xpNext:100, ...raw }
 }
@@ -72,7 +74,8 @@ export function createSpellingApp() {
   })
   const misspells = computed(() => savedWords.value.filter(w=>w.misspell))
   const activeWords = ref<LearningWord[]|null>(JSON.parse(localStorage.getItem('st-active-words') || 'null'))
-  const drill = ref<'correct'|'seq'|'rand'|'weak'|'repeat'|'misspells'>((localStorage.getItem(LS_DRILL) as any) || 'correct')
+  const savedDrill=localStorage.getItem(LS_DRILL)
+  const drill = ref<'correct'|'seq'|'rand'|'weak'|'repeat'|'misspells'>((savedDrill as any) || 'correct')
   const contentLocale = ref(drill.value==='correct' ? 'en' : localStorage.getItem(LS_CONTENT_LOCALE) || 'en')
   const curriculum = ref<Curriculum>({skills:[],exercises:[]})
   try {
@@ -81,6 +84,11 @@ export function createSpellingApp() {
   } catch { /* Public practice content can be downloaded again. */ }
   const curriculumLoading=ref(false), curriculumError=ref('')
   const lesson=ref<Lesson|null>(null)
+  const firstLessonItems=computed(()=>FIRST_LESSON_IDS
+    .map(id=>curriculum.value.exercises.find(item=>item.exerciseId===id))
+    .filter(item=>item!==undefined))
+  const firstLessonCount=FIRST_LESSON_IDS.length
+  const firstLessonReady=computed(()=>firstLessonItems.value.length===firstLessonCount)
   watch(activeWords,v=>localStorage.setItem('st-active-words',JSON.stringify(v)),{deep:true})
   const practiceWords = computed(() => {
     if (lesson.value) return [lesson.value.items[lesson.value.position] ?? lesson.value.items.at(-1)!]
@@ -144,6 +152,7 @@ export function createSpellingApp() {
       const entries = await api.getPack(p.locale, p.name)
       const list = entries.map(e => e.word)
       if (!list.length) return
+      dismissFirstLessonOffer()
       contentLocale.value = p.locale
       if(drill.value==='correct' || drill.value==='misspells') drill.value='rand'
       await nextTick()
@@ -183,6 +192,7 @@ export function createSpellingApp() {
   const hintText = computed(() => currentExercise.value?.hint ?? currentMeta.value?.hint ?? '')
   const practiceFocus = computed(() => currentExercise.value ? curriculum.value.skills.find(s=>s.id===currentExercise.value!.skill)?.name ?? '' : currentMeta.value?.tags?.filter(tag=>!['expert','hardest','longest'].includes(tag)).map(tag => tag.replaceAll('-', ' ').trim()).join(', ') ?? '')
   watch(drill, (v,old) => {
+    dismissFirstLessonOffer()
     localStorage.setItem(LS_DRILL,v);covered.value=false
     if(v==='correct') contentLocale.value='en'
     if(!lesson.value && (v==='correct' || old==='correct' || v==='misspells' || old==='misspells')) {idx.value=0;feedback.value='idle';hintShown.value=false;retrying.value=false;reviewQueue.value=[];sessionId.value=crypto.randomUUID()}
@@ -227,12 +237,16 @@ export function createSpellingApp() {
   const learningStores = ref<Record<string,LearningStore>>(readLearning())
   const owner = computed(()=>mode.value==='auth'?`account:${learningKey.value || 'unresolved'}`:'guest')
   watch(owner,key=>{if(!learningStores.value[key])learningStores.value[key]=emptyLearning()},{immediate:true,flush:'sync'})
+  const guestFirstLessonDismissed=ref(localStorage.getItem(LS_FIRST_LESSON)==='dismissed')
+  const newAccountOwner=ref('')
+  const firstLessonRequested=ref(false)
+  watch(owner,()=>{newAccountOwner.value='';firstLessonRequested.value=false},{flush:'sync'})
   const store = computed(()=>learningStores.value[owner.value]!)
   const attempts = computed(()=>store.value.attempts)
   const reviewRows = computed(()=>reviews(attempts.value))
   const supportedPatterns = computed(()=>patterns(attempts.value).filter(p=>p.locale===contentLocale.value))
   const dueCount = computed(()=>reviewRows.value.filter(r=>r.locale===contentLocale.value && (drill.value==='correct' ? !!r.exerciseId : !r.exerciseId) && Date.parse(r.due)<=Date.now()).length)
-  const importGuest = ref(true)
+  const importGuest = ref(false)
   const confirmCustom = ref(false)
   const customLocale = ref('en')
   const saveState = ref<'saved'|'pending'|'saving'|'failed'>('saved')
@@ -350,6 +364,7 @@ export function createSpellingApp() {
   }
   const onOnline = () => { void syncLearning() }
   const onStorage = (event:StorageEvent) => {
+    if(event.key===LS_FIRST_LESSON && event.newValue==='dismissed') guestFirstLessonDismissed.value=true
     if(event.key!=='st-learning') return
     try {
       const saved=readLearning()[owner.value], data=store.value
@@ -366,6 +381,7 @@ export function createSpellingApp() {
     if(resetting.value || mode.value==='auth' && (!authUser.value || !learningKey.value)) return null
     if(!validAnswer(answer)) {syncError.value=locale.value==='es'?'Usa entre 1 y 200 caracteres para tu respuesta.':'Use 1–200 characters for your answer.';return null}
     const a:Attempt={id:crypto.randomUUID(),word:w.word,locale:w.locale,...(w.exerciseId?{exerciseId:w.exerciseId,skill:w.skill,variants:w.variants,caseSensitive:w.caseSensitive}:{}),submitted:answer.normalize('NFC').trim(),date:new Date().toISOString(),day:localDay(),hour:new Date().getHours(),session,exercise,assistance,correct:isCorrect(w,answer),standard:'default'}
+    dismissFirstLessonOffer()
     store.value.attempts.push(a)
     if(mode.value==='auth') store.value.pending.push(a.id)
     else refreshGuest()
@@ -377,6 +393,43 @@ export function createSpellingApp() {
   const { serverDays, serverHourly, refreshActivity, refreshHourly, refreshBoard } = statistics
   const selfTest = useSelfTest({ contentLocale, mode, authUser, packs, packEntries, store, resetting, recordAnswer, persistLearning, syncLearning, speak })
   const { testResults, testOwner, resetSelfTest } = selfTest
+
+  const guestHasPractised=computed(()=>{
+    const guest=learningStores.value.guest
+    const legacy=guest?.legacy
+    return !!(guest?.attempts.length || guest?.tests.length || guest?.generation || testResults.value.some(r=>r.owner==='guest') ||
+      legacy?.stats.total || legacy?.xp || Object.values(legacy?.days ?? {}).some(day=>day.total>0) ||
+      savedDrill || stats.value.total || guestXp.value || Object.values(dayStats.value).some(day=>day.total>0) ||
+      Object.values(wstats.value).some(word=>word.seen>0) || guestExtraWords.value.length ||
+      words.value.length!==DEFAULT_WORDS.length || words.value.some((word,index)=>word!==DEFAULT_WORDS[index]))
+  })
+  const canOpenFirstLesson=computed(()=>!resetting.value && !authLoading.value && (mode.value==='guest' || !!learningKey.value) &&
+    (!lesson.value || lesson.value.complete || !!lesson.value.first))
+  const showFirstLessonInvite=computed(()=>canOpenFirstLesson.value && !lesson.value?.first &&
+    (firstLessonRequested.value || (mode.value==='guest' ? !guestFirstLessonDismissed.value && !guestHasPractised.value : newAccountOwner.value===owner.value)))
+  function dismissFirstLessonOffer() {
+    newAccountOwner.value=''
+    firstLessonRequested.value=false
+    if(mode.value!=='guest' || guestFirstLessonDismissed.value) return
+    guestFirstLessonDismissed.value=true
+    try { localStorage.setItem(LS_FIRST_LESSON,'dismissed') } catch { /* Keep the decision for this visit. */ }
+  }
+  function openFirstLesson() {
+    if(!canOpenFirstLesson.value) return
+    firstLessonRequested.value=!lesson.value?.first
+    view.value='practice'
+  }
+  function startFirstLesson() {
+    if(!showFirstLessonInvite.value || !firstLessonReady.value) return
+    dismissFirstLessonOffer()
+    beginLesson('daily',firstLessonItems.value.slice(),'',true)
+  }
+  function skipFirstLesson() {
+    dismissFirstLessonOffer()
+    if(!lesson.value?.first) return
+    lesson.value=null;reviewQueue.value=[];sessionId.value=crypto.randomUUID();idx.value=0
+    input.value='';feedback.value='idle';hintShown.value=false;retrying.value=false;covered.value=false
+  }
 
   // Lessons and practice share the same answer ledger and scoring rules.
   const lessonAnswers=computed(()=>lesson.value?attempts.value.filter(a=>a.session===lesson.value!.session):[])
@@ -396,6 +449,7 @@ export function createSpellingApp() {
     manualPractice();drill.value='correct';contentLocale.value='en'
   }
   function manualPractice() {
+    dismissFirstLessonOffer()
     if(drill.value==='correct' || drill.value==='misspells') drill.value='rand'
     sessionId.value=crypto.randomUUID()
     lesson.value=null;activeWords.value=null;activePackId.value='';reviewQueue.value=[];idx.value=0;input.value='';feedback.value='idle';hintShown.value=false;retrying.value=false;covered.value=false
@@ -416,7 +470,11 @@ export function createSpellingApp() {
     if(!items.length) return
     const p=drill.value==='correct' ? undefined : supportedPatterns.value[0]
     const focus=p?(locale.value==='es'?`Has escrito «${p.typed || '∅'}» en lugar de «${p.expected}» (${p.position}). Repasaremos esa diferencia.`:`You have sometimes typed “${p.typed || '∅'}” instead of “${p.expected}” (${p.position}). Let's review this spelling difference.`)+` ${p.failures}/${p.opportunities}.`:''
-    lesson.value={kind:weak?'weak':'daily',items,position:0,session:crypto.randomUUID(),complete:false,focus,teaching:!!items[0]?.skill,taught:[]}
+    dismissFirstLessonOffer()
+    beginLesson(weak?'weak':'daily',items,focus)
+  }
+  function beginLesson(kind:Lesson['kind'],items:Lesson['items'],focus:string,first=false) {
+    lesson.value={kind,first,items,position:0,session:crypto.randomUUID(),complete:false,focus,teaching:!!items[0]?.skill,taught:[]}
     view.value='practice';idx.value=0;input.value='';feedback.value='idle';hintShown.value=false;retrying.value=!!(items[0] as {retry?:boolean})?.retry;covered.value=false;reviewQueue.value=[]
     if(!currentExercise.value) speak()
   }
@@ -457,7 +515,7 @@ export function createSpellingApp() {
     if (feedback.value!=='idle' || lesson.value?.teaching || !input.value.trim() || !current.value) return
     submitted.value=input.value.trim()
     const repeated=attempts.value.some(a=>a.session===(lesson.value?.session??sessionId.value) && wordKey(a)===wordKey(currentWord.value))
-    const visible=showList.value && savedWords.value.some(w=>spellingKey(w)===spellingKey(currentWord.value))
+    const visible=!lesson.value?.first && showList.value && savedWords.value.some(w=>spellingKey(w)===spellingKey(currentWord.value))
     const assistance=hintShown.value?'hint':retrying.value || repeated?'retry':visible || drill.value==='repeat' && !covered.value && !lesson.value?'copy':'none'
     const a=recordAnswer(currentWord.value,input.value,lesson.value?.kind??'practice',assistance,lesson.value?.session??sessionId.value)
     if(!a) return
@@ -667,6 +725,7 @@ export function createSpellingApp() {
   function startSession(r:Session) {
     if(typeof r.learningKey!=='string' || !r.learningKey) throw new Error('Server upgrade required before signing in')
     api.setToken(r.token,r.username,r.learningKey);authUser.value=r.username;learningKey.value=r.learningKey;mode.value='auth'
+    importGuest.value = false
     backendWords.value=[];stats.value=migrateStats({});serverDays.value=[];serverHourly.value=Array(24).fill(0)
     resetSelfTest();lesson.value=null;reviewQueue.value=[];feedback.value='idle';input.value='';sessionId.value=crypto.randomUUID();syncError.value='';historyNotice.value=''
   }
@@ -682,9 +741,12 @@ export function createSpellingApp() {
     try{
       await persistLearning()
       const guest=learningStores.value.guest, guestWords=[...savedWords.value]
+      const shouldImport = importGuest.value
       const r = await api.register(authForm.value.username, authForm.value.password)
+      const offerFirstLesson=!guestFirstLessonDismissed.value && !guestHasPractised.value
       startSession(r)
-      if(importGuest.value) {
+      if(offerFirstLesson) newAccountOwner.value=owner.value
+      if(shouldImport) {
         if(guest) {store.value.attempts=mergeAttempts(store.value.attempts,guest.attempts);store.value.pending=[...new Set([...store.value.pending,...guest.attempts.map(a=>a.id)])];const tests=guest.tests.map(t=>({...t,owner:r.username}));store.value.tests=[...store.value.tests,...tests];store.value.pendingTests.push(...tests.map(t=>t.id));await persistLearning()}
         for(const w of guestWords) try{await api.addWord(w.word,w.locale,true,w.misspell)}catch(e:any){if(!e.message.includes('already exists'))authForm.value.error=e.message}
       } else for(const word of DEFAULT_WORDS) await api.addWord(word)
@@ -711,6 +773,7 @@ export function createSpellingApp() {
     savedWords, newWord, showList, customLocale, confirmCustom, wordError, wordMessage, wordSaving, addWord, saveWord, removeWord,
     packs, packsLoading, packsError, activePackId, packApplying, diffLabel, usePack, contentLocale,
     curriculum, curriculumLoading, curriculumError, loadCurriculum, currentExercise, spellingExplanation, writingPractice, lessonSkill, finishTeaching, practiceSkill, practiceMistake,
+    canOpenFirstLesson, showFirstLessonInvite, firstLessonRequested, firstLessonReady, firstLessonCount, openFirstLesson, startFirstLesson, skipFirstLesson,
     lesson, dueCount, displayWords, startLesson, manualPractice, practiceMisspells, lessonFirsts, lessonAnswers, lessonNeedsReview,
     lessonDelayed, lessonTransfer, nextReview, drill, weakUnlocked, seenCount, speak, hintText, hintShown,
     current, covered, retrying, input, feedback, onSubmit, continueWord, submitted, correctionSpans, practiceFocus, practiceTestMistakes, store,
