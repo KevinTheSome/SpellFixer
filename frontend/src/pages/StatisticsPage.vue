@@ -4,10 +4,10 @@ import { eligible } from '../learning'
 import { accOf, fmtAcc } from '../composables/useStatistics'
 
 const {
-  t, locale, chartRange, periodAccuracy, periodCorrect, periodPractice, chartTotal, periodAttempts,
+  t, locale, langName, chartRange, periodAccuracy, periodCorrect, periodPractice, chartTotal, periodAttempts,
   periodXp, periodIndependent, periodReviews, startLesson, periodPatterns, periodStreak, periodDayStreak,
   mode, board, authUser, boardLoading, chartBars, chartMax, perWordRows, statTree,
-  curriculum, periodSkills, mistakeNotebook, practiceSkill, practiceMistake,
+  curriculum, periodSkills, periodSpelling, mistakeNotebook, practiceSkill, practiceMistake,
 } = useSpellingApp()
 </script>
 
@@ -24,6 +24,13 @@ const {
       <div class="stat-card"><span class="muted">{{ t('periodXp') }}</span><strong>{{ periodXp }}</strong><em>{{ t('xp') }}</em></div>
     </div>
     <section class="panel learning-panel statistics-learning">
+      <h3>{{ t('spellingProgress') }}</h3>
+      <p v-if="!periodSpelling.length" class="muted">{{ t('noSpellingChecks') }}</p>
+      <div v-for="result in periodSpelling" :key="result.locale" class="review-row spelling-progress">
+        <strong>{{ langName(result.locale) }}</strong>
+        <span>{{ t('weekRecall') }}: {{ result.total ? `${result.correct}/${result.total}` : '—' }} · {{ t('repeatedMisspelling') }}: {{ result.recurring }}</span>
+        <span>{{ t('newWordAccuracy') }}: {{ result.checks.length ? `${result.checks.filter(a=>a.correct).length}/${result.checks.length}` : '—' }}</span>
+      </div>
       <h3>{{ t('independent') }}</h3>
       <div class="retention-cards"><div><strong>{{ fmtAcc(accOf(periodIndependent.length,periodIndependent.filter(a=>a.correct).length)) }}</strong><span>{{ periodIndependent.length }} {{ t('total') }}</span></div><div><strong>{{ periodReviews.filter(r=>Date.parse(r.due)<=Date.now()).length }}</strong><span>{{ t('due') }}</span></div><div><strong>{{ periodReviews.filter(r=>!r.retained).length }}</strong><span>{{ t('learning') }}</span></div><div><strong>{{ periodReviews.filter(r=>r.retained).length }}</strong><span>{{ t('retained') }}</span></div></div>
       <p class="muted">{{ periodAttempts.filter(a=>!eligible(a)).length }} {{ t('assisted') }} · {{ t('recallNote') }}</p>
@@ -43,6 +50,7 @@ const {
         <p v-if="row.exercise" lang="en">{{ t('exampleContext') }}: {{ row.exercise.prompt }}</p>
         <p v-if="row.exercise" lang="en">{{ row.exercise.explanation }}</p>
         <p v-if="row.exercise" class="contrast-example" lang="en">{{ row.exercise.contrast }}</p>
+        <p v-if="row.recall" :lang="row.attempt.locale">{{ row.recall.explanation }}</p>
         <button class="small" @click="practiceMistake(row.attempt)">{{ t('reviewMistake') }}</button>
       </details>
       <h3>{{ t('recentWords') }}</h3>

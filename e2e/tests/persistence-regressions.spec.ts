@@ -2,7 +2,7 @@ import {test,expect,type BrowserContext,type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import type {Attempt,SavedTest} from '../../frontend/src/learning';
 
-test.use({storageState:{cookies:[],origins:[]}});
+test.use({storageState:{cookies:[],origins:[{origin:'http://localhost:5173',localStorage:[{name:'st-drill',value:'correct'}]}]}});
 const curriculum=JSON.parse(readFileSync(new URL('../../backend/content/en/practice.json',import.meta.url),'utf8'));
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type,Authorization','Access-Control-Allow-Methods':'GET,POST,DELETE,OPTIONS'};
 const emptyStats={total:0,correct:0,accuracy:0,streak:0,best:0,dayStreak:0,bestDayStreak:0,activeDays:0,xp:0,level:0,xpPrev:0,xpNext:100};
@@ -122,10 +122,14 @@ test('local-save failures stay visible and retry works while the account is offl
   })).toBe(1);
 });
 
-test('applying a pack from fresh writing mode grades the word that was spoken',async({page,context})=>{
+test('applying a pack from the new spelling home grades the word that was spoken',async({page,context})=>{
   await server(context);
-  await page.addInitScript(()=>{Math.random=()=>0.75});
-  await ready(page);
+  await page.addInitScript(()=>{
+    localStorage.removeItem('st-drill');
+    Math.random=()=>0.75;
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:'Spell words you already know'})).toBeVisible();
   const audio=page.waitForRequest(r=>r.url().includes('/api/audio/'));
   await page.getByRole('button',{name:'Use pack',exact:true}).click();
   const word=decodeURIComponent((await audio).url().split('/').at(-1)!);

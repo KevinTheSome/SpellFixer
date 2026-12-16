@@ -1,7 +1,8 @@
 export type LearningWord = { word:string; locale:string; difficulty?:number|null; variants?:string[]; exerciseId?:string; skill?:string; caseSensitive?:boolean; misspell?:boolean }
 export type WritingExercise = LearningWord & { exerciseId:string; skill:string; kind:'correct_word'|'fill_blank'; prompt:string; incorrect?:string; hint:string; explanation:string; contrast:string }
-export type Curriculum = {skills:{id:string;name:string;rule:string;examples:string[]}[];exercises:WritingExercise[]}
-export type Attempt = LearningWord & { id:string; submitted:string; date:string; day:string; hour:number; session:string; exercise:'practice'|'test'|'daily'|'weak'; assistance:'none'|'hint'|'copy'|'retry'; correct:boolean; standard:string }
+export type RecallExercise = LearningWord & { exerciseId:string; skill:string; prompt:string; sample:string; explanation:string; check?:boolean; comparison?:string }
+export type Curriculum = {skills:{id:string;name:string;rule:string;examples:string[]}[];exercises:WritingExercise[];recall?:RecallExercise[]}
+export type Attempt = LearningWord & { id:string; submitted:string; date:string; day:string; hour:number; session:string; exercise:'practice'|'test'|'daily'|'weak'|'spelling'; assistance:'none'|'hint'|'copy'|'retry'; correct:boolean; standard:string }
 export type SavedTest = { id:string; owner:string; date:string; level:'starter'|'intermediate'|'expert'; locale:string; correct:number; total:number; answers?:Attempt[] }
 export type GuestProgress = {
   stats:{total:number;correct:number;streak:number;best:number}
@@ -166,6 +167,69 @@ export function skillStats(attempts:Attempt[], pool:LearningWord[]) {
   }
   return [...groups].map(([skill,answers])=>({skill,total:answers.length,correct:answers.filter(a=>a.correct).length,mistakes:answers.filter(a=>!a.correct).length,rate:answers.filter(a=>!a.correct).length/answers.length,items:new Set(answers.map(wordKey)).size}))
     .sort((a,b)=>b.rate-a.rate || b.mistakes-a.mistakes)
+}
+
+function wordSpellingAnswer(a:Attempt) {
+  return !a.exerciseId || a.exercise==='spelling' || a.skill==='common_spelling'
+}
+
+function sevenDayReviews(history:Attempt[]) {
+  const firstMiss=new Map<string,Attempt>()
+  const results=new Map<string,Attempt>()
+  for(const a of mergeAttempts([],history).filter(eligible)) {
+    const key=spellingKey(a)
+    const miss=firstMiss.get(key)
+    if(!miss && !a.correct) firstMiss.set(key,a)
+    if(miss && a.exercise==='spelling' && !results.has(key) && Date.parse(a.date)-Date.parse(miss.date)>=7*DAY) results.set(key,a)
+  }
+  return {firstMiss,results}
+}
+
+export function spellingLesson(attempts:Attempt[], catalog:RecallExercise[], personal:LearningWord[], locale:string, now=Date.now()) {
+  const history=attempts.filter(a=>a.locale===locale && wordSpellingAnswer(a))
+  const rows=rankWords(reviews(history.map(a=>({...a,exerciseId:undefined}))),now)
+  const byWord=new Map(rows.map(r=>[r.key,r]))
+  const taught=catalog.filter(e=>e.locale===locale && !e.check)
+  const reserved=catalog.filter(e=>e.locale===locale && e.check)
+  const keys=new Set(reserved.map(spellingKey))
+  const curated=new Map(taught.map(e=>[spellingKey(e),e]))
+  const {firstMiss,results}=sevenDayReviews(history)
+  const priority=(w:LearningWord)=>{
+    const key=spellingKey(w)
+    const missed=firstMiss.get(key)
+    if(missed && !results.has(key) && now-Date.parse(missed.date)>=7*DAY) return 5
+    const r=byWord.get(key)
+    if(!r) return 1
+    if(Date.parse(r.due)>now) return 0
+    const repeats=r.recent.filter(a=>!a.correct && normalize(a.submitted)===normalize(r.recent.at(-1)?.submitted??''))
+    return new Set(repeats.map(a=>a.day)).size>1 ? 4 : r.mistakes ? 3 : 2
+  }
+  const candidates=[...new Map([...personal, ...rows.filter(r=>r.mistakes)]
+    .filter(w=>w.locale===locale && !keys.has(spellingKey(w))).map(w=>[spellingKey(w),curated.get(spellingKey(w))??w])).values()]
+    .sort((a,b)=>priority(b)-priority(a))
+  const picked=new Map(candidates.slice(0,3).map(w=>[spellingKey(w),w]))
+  for(const w of [...taught].sort((a,b)=>priority(b)-priority(a))) {
+    if(picked.size>=6) break
+    if(!picked.has(spellingKey(w))) picked.set(spellingKey(w),w)
+  }
+  const transfer=reserved.find(e=>!byWord.has(spellingKey(e)) && taught.filter(w=>w.skill===e.skill &&
+    history.some(a=>a.exerciseId===w.exerciseId && eligible(a) && a.correct && Date.parse(a.date)<=now-DAY)).length>=2)
+  return transfer ? [...picked.values(),transfer] : [...picked.values()]
+}
+
+export function spellingOutcomes(attempts:Attempt[], catalog:RecallExercise[], since:string) {
+  const reserved=new Set(catalog.filter(e=>e.check).map(spellingKey))
+  const history=mergeAttempts([],attempts).filter(a=>eligible(a) && wordSpellingAnswer(a))
+  const {firstMiss,results}=sevenDayReviews(history.filter(a=>!reserved.has(spellingKey(a))))
+  const transfer=new Map<string,Attempt>()
+  for(const a of history) {
+    const key=spellingKey(a)
+    if(reserved.has(key) && !transfer.has(key)) transfer.set(key,a)
+  }
+  const recalls=[...results.values()].filter(a=>a.day>=since)
+  const recurring=recalls.filter(a=>!a.correct && normalize(a.submitted)===normalize(firstMiss.get(spellingKey(a))!.submitted)).length
+  const checks=[...transfer.values()].filter(a=>a.exercise==='spelling' && a.day>=since)
+  return {total:recalls.length,correct:recalls.filter(a=>a.correct).length,recurring,checks}
 }
 
 export function queueLessonRetry(items:(LearningWord & {retry?:boolean})[], position:number) {

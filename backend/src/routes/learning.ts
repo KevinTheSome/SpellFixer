@@ -20,10 +20,12 @@ export async function handleLearning(req: Request, url: URL, user: User) {
     if (!uuid(data.learningKey)) return json({error:'learning key required; refresh your session'},400);
     const normalized:any[]=[];
     const content=new Map(listPacks().flatMap(p=>loadPack(p.locale,p.name)??[]).map(e=>[`${e.locale}:${e.word.normalize('NFC').toLowerCase()}`,e]));
-    const exercises=new Map(loadCurriculum().exercises.map(e=>[e.exerciseId,e]));
+    const curriculum=loadCurriculum();
+    const exercises=new Map(curriculum.exercises.map(e=>[e.exerciseId,e]));
+    const recall=new Map(curriculum.recall.map(e=>[e.exerciseId,e]));
     for (const a of data.attempts) {
-      if (!a || !uuid(a.id) || !uuid(a.session) || !text(a.word,50) || !/^[\p{L}\p{M}’'\- ]+$/u.test(a.word) || !text(a.submitted,200) || !['en','de','es'].includes(a.locale) || !['practice','test','daily','weak'].includes(a.exercise) || !['none','hint','copy','retry'].includes(a.assistance) || !text(a.date,40) || !Number.isFinite(Date.parse(a.date)) || Date.parse(a.date)>Date.now()+300000 || !/^\d{4}-\d{2}-\d{2}$/.test(a.day) || !Number.isInteger(a.hour) || a.hour<0 || a.hour>23 || !['default','US','UK'].includes(a.standard)) return json({error:'invalid learning answer'},400);
-      const writing=a.exerciseId===undefined ? undefined : exercises.get(a.exerciseId);
+      if (!a || !uuid(a.id) || !uuid(a.session) || !text(a.word,50) || !/^[\p{L}\p{M}’'\- ]+$/u.test(a.word) || !text(a.submitted,200) || !['en','de','es'].includes(a.locale) || !['practice','test','daily','weak','spelling'].includes(a.exercise) || !['none','hint','copy','retry'].includes(a.assistance) || !text(a.date,40) || !Number.isFinite(Date.parse(a.date)) || Date.parse(a.date)>Date.now()+300000 || !/^\d{4}-\d{2}-\d{2}$/.test(a.day) || !Number.isInteger(a.hour) || a.hour<0 || a.hour>23 || !['default','US','UK'].includes(a.standard)) return json({error:'invalid learning answer'},400);
+      const writing=a.exerciseId===undefined ? undefined : (a.exercise==='spelling' ? recall : exercises).get(a.exerciseId);
       if(a.exerciseId!==undefined && (!writing || writing.locale!==a.locale || writing.word.normalize('NFC').toLowerCase()!==a.word.normalize('NFC').trim().toLowerCase())) return json({error:'unknown or mismatched exercise'},400);
       const word=writing?.word ?? a.word.normalize('NFC').trim().toLowerCase(), submitted=a.submitted.normalize('NFC').trim();
       if(!word || !submitted) return json({error:'empty learning answer'},400);

@@ -1,6 +1,6 @@
 import { ref, computed, watch, type Ref } from 'vue'
 import { api, type Stats, type DayActivity, type LeaderEntry } from '../api'
-import { eligible, wordKey, spellingKey, reviews, rankWords, patterns, skillStats, type Attempt, type LearningStore, type LearningWord, type Curriculum } from '../learning'
+import { eligible, wordKey, spellingKey, reviews, rankWords, patterns, skillStats, spellingOutcomes, type Attempt, type LearningStore, type LearningWord, type Curriculum } from '../learning'
 import { XP_PER_CORRECT } from '../xp'
 import { localDay } from '../utils'
 import type { useI18n } from '../i18n'
@@ -44,10 +44,19 @@ export function useStatistics({ mode, owner, store, stats, view, dayStats, hourS
   })
   const periodPatterns = computed(()=>patterns(periodAttempts.value))
   const periodSkills = computed(()=>skillStats(periodAttempts.value,curriculum.value.exercises))
+  const periodSpelling = computed(()=>['en','de','es'].map(locale=>({
+    locale,
+    ...spellingOutcomes(attempts.value.filter(a=>a.locale===locale),curriculum.value.recall??[],periodStart.value),
+  })).filter(p=>p.total || p.checks.length))
   const mistakeNotebook = computed(()=>{
     const latest=new Map<string,Attempt>()
     for(const a of periodIndependent.value) if(!a.correct) latest.set(wordKey(a),a)
-    return [...latest.values()].sort((a,b)=>b.date.localeCompare(a.date)).map(attempt=>({attempt,exercise:curriculum.value.exercises.find(e=>attempt.exerciseId ? e.exerciseId===attempt.exerciseId : spellingKey(e)===spellingKey(attempt))}))
+    const recall=curriculum.value.recall??[]
+    return [...latest.values()].sort((a,b)=>b.date.localeCompare(a.date)).map(attempt=>({
+      attempt,
+      exercise:curriculum.value.exercises.find(e=>attempt.exerciseId ? e.exerciseId===attempt.exerciseId : spellingKey(e)===spellingKey(attempt)),
+      recall:recall.find(e=>e.exerciseId===attempt.exerciseId),
+    }))
   })
   const periodStreak = computed(()=>{
     let current=0,best=0
@@ -150,7 +159,7 @@ export function useStatistics({ mode, owner, store, stats, view, dayStats, hourS
       }))
   })
   return {
-    chartRange, periodAttempts, periodIndependent, periodPractice, periodCorrect, periodAccuracy,
+    chartRange, periodAttempts, periodIndependent, periodPractice, periodCorrect, periodAccuracy, periodSpelling,
     periodReviews, periodPatterns, periodSkills, mistakeNotebook, periodStreak, periodDayStreak, periodXp, board, boardLoading,
     refreshBoard, serverDays, refreshActivity, dayStreak, bestDayStreak, serverHourly, refreshHourly,
     chartBars, chartMax, chartTotal, perWordRows, statTree,

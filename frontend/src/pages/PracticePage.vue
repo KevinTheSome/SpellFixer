@@ -9,21 +9,22 @@ const {
   t, locale, langName, contentLocale, dueCount, startLesson, displayWords, lesson, manualPractice,
   lessonFirsts, lessonAnswers, lessonNeedsReview, lessonDelayed, lessonTransfer, nextReview,
   drill, weakUnlocked, seenCount, speak, hintText, hintShown, current, covered, retrying,
-  onSubmit, input, feedback, resetting, continueWord, submitted, correctionSpans, practiceFocus,
+  onSubmit, input, feedback, resetting, authLoading, continueWord, submitted, correctionSpans, practiceFocus,
   showList, savedWords, activePackId, packsLoading, packsError, packs, diffLabel, usePack, packApplying,
   curriculum, curriculumLoading, curriculumError, loadCurriculum, currentExercise, spellingExplanation,
   writingPractice, lessonSkill, finishTeaching, practiceSkill, practiceMisspells, authUser, view,
   showFirstLessonInvite, firstLessonRequested, firstLessonReady, firstLessonCount, startFirstLesson, skipFirstLesson,
+  spellingLocale, openWordSpelling, openGrammar, startWordSpelling, canStartWordSpelling, currentRecall, studying, finishWordStudy,
 } = useSpellingApp()
 const practiceMain=ref<HTMLElement|null>(null)
 const welcomeHeading=ref<HTMLElement|null>(null)
 const spellingInput=ref<HTMLInputElement|null>(null)
 const lessonButton=ref<HTMLButtonElement|null>(null)
 const lessonSummary=ref<HTMLElement|null>(null)
-watch([currentExercise, feedback, lessonSkill, ()=>lesson.value?.teaching],async()=>{
+watch([currentExercise, currentRecall, feedback, lessonSkill, studying, ()=>lesson.value?.position, ()=>lesson.value?.teaching],async()=>{
   await nextTick()
   if(lesson.value?.teaching) lessonButton.value?.focus()
-  else if(feedback.value==='idle' && !showFirstLessonInvite.value) spellingInput.value?.focus({preventScroll:true})
+  else if(feedback.value==='idle' && !studying.value && !showFirstLessonInvite.value) spellingInput.value?.focus({preventScroll:true})
 })
 watch(()=>lesson.value?.complete,async complete=>{if(complete){await nextTick();lessonSummary.value?.focus()}})
 watch(()=>firstLessonRequested.value && showFirstLessonInvite.value,async requested=>{
@@ -65,7 +66,29 @@ async function seeFirstLessonProgress() {
         <p role="status">{{ lesson.teaching ? t('firstLessonRuleStep') : retrying ? t('firstLessonReviewStep') : `${t('firstLessonQuestion')} ${lesson.position+1}/${firstLessonCount}` }}</p>
         <button class="link" @click="leaveFirstLesson">{{ t('skipOnboarding') }}</button>
       </section>
-      <section v-if="!lesson?.first && (drill!=='misspells' || lesson)" class="panel learning-panel">
+      <section v-if="drill==='spell' && !lesson && !showFirstLessonInvite" class="panel learning-panel" aria-labelledby="word-spelling-heading">
+        <h2 id="word-spelling-heading">{{ t('wordSpellingHeading') }}</h2>
+        <p>{{ t('wordSpellingIntro') }}</p>
+        <div class="lesson-actions">
+          <label>{{ t('customLanguage') }}
+            <select v-model="spellingLocale" class="add-input">
+              <option v-for="lang in ['en','de','es']" :key="lang" :value="lang">{{ langName(lang) }}</option>
+            </select>
+          </label>
+          <button class="cta" :disabled="!canStartWordSpelling || resetting || authLoading" @click="startWordSpelling()">{{ t('startWordSpelling') }}</button>
+          <button class="small secondary" @click="practiceMisspells">{{ t('addTrickyWord') }}</button>
+        </div>
+        <p v-if="curriculumLoading" role="status">{{ t('loadingPractice') }}</p>
+        <p v-else-if="!curriculum.recall?.length" class="muted">{{ t('spellingContentUnavailable') }} <button class="link" @click="loadCurriculum">{{ t('retry') }}</button></p>
+      </section>
+      <section v-if="lesson?.kind==='spelling' && !lesson.complete" class="panel learning-panel">
+        <div class="lesson-heading">
+          <div><h2>{{ t('wordSpelling') }}</h2><p class="muted">{{ langName(spellingLocale) }}</p></div>
+          <button class="link" @click="openWordSpelling">{{ t('leaveLesson') }}</button>
+        </div>
+        <p role="status">{{ lesson.position+1 }} / {{ lesson.items.length }}</p>
+      </section>
+      <section v-else-if="!lesson?.first && lesson?.kind!=='spelling' && drill!=='spell' && (drill!=='misspells' || lesson)" class="panel learning-panel">
         <div class="lesson-heading"><div><h2>{{ t('dailyLesson') }}</h2><p class="muted">{{ langName(contentLocale) }} · {{ t('lessonNote') }}</p></div><strong>{{ dueCount }} {{ t('due') }}</strong></div>
         <div class="lesson-actions"><button class="small" @click="startLesson()" :disabled="!displayWords.length || !!lesson && !lesson.complete">{{ t('startDaily') }}</button><button class="small secondary" @click="startLesson(true)" :disabled="!displayWords.length || !!lesson && !lesson.complete">{{ t('weakSpots') }}</button><button class="link" @click="manualPractice">{{ t('manual') }}</button></div>
         <p v-if="lesson && !lesson.complete" class="lesson-progress" role="status">{{ lesson.position+1 }} / {{ lesson.items.length }} <button class="link" @click="manualPractice">{{ t('leaveLesson') }}</button></p>
@@ -83,6 +106,14 @@ async function seeFirstLessonProgress() {
           <button class="link" @click="leaveFirstLesson">{{ t('skipOnboarding') }}</button>
         </div>
       </section>
+      <section v-else-if="lesson?.kind==='spelling' && lesson.complete" ref="lessonSummary" class="panel lesson-summary" role="status" tabindex="-1">
+        <h2>{{ t('lessonComplete') }}</h2>
+        <p>{{ lessonFirsts.filter(a=>a.correct).length }}/{{ lessonFirsts.length }} {{ t('recallSummary') }} · {{ lessonAnswers.filter(a=>!eligible(a)).length }} {{ t('studySummary') }}</p>
+        <div class="lesson-actions">
+          <button class="small" @click="openWordSpelling">{{ t('wordSpelling') }}</button>
+          <button class="small secondary" @click="view='stats'">{{ t('statistics') }}</button>
+        </div>
+      </section>
       <section v-else-if="lesson?.complete" ref="lessonSummary" class="panel lesson-summary" role="status" tabindex="-1">
         <h2>{{ t('lessonComplete') }}</h2>
         <p>{{ lesson.items.length }} {{ t('answered') }} · {{ lessonFirsts.filter(a=>a.correct).length }}/{{ lessonFirsts.length }} {{ t('recallSummary') }} · {{ lessonAnswers.filter(a=>!eligible(a)).length }} {{ t('studySummary') }}</p>
@@ -94,23 +125,29 @@ async function seeFirstLessonProgress() {
       </section>
       <section v-if="!lesson?.complete" class="panel practice-session">
         <div v-if="!lesson" class="nav" :aria-label="t('mode')">
-          <button :class="{active:drill==='correct'}" :aria-pressed="drill==='correct'" @click="writingPractice">{{ t('correctSpelling') }}</button>
-          <button :class="{active:drill!=='correct' && drill!=='misspells'}" :aria-pressed="drill!=='correct' && drill!=='misspells'" @click="(drill==='correct' || drill==='misspells') && manualPractice()">{{ t('wordDrills') }}</button>
+          <button :class="{active:drill==='spell'}" :aria-pressed="drill==='spell'" @click="openWordSpelling">{{ t('wordSpelling') }}</button>
+          <button v-if="drill==='correct'" class="active" aria-pressed="true" @click="writingPractice">{{ t('correctSpelling') }}</button>
+          <button :class="{active:drill==='grammar'}" :aria-pressed="drill==='grammar'" @click="openGrammar">{{ t('grammarUsage') }}</button>
+          <button :class="{active:['seq','rand','weak','repeat'].includes(drill)}" :aria-pressed="['seq','rand','weak','repeat'].includes(drill)" @click="!['seq','rand','weak','repeat'].includes(drill) && manualPractice()">{{ t('wordDrills') }}</button>
           <button :class="{active:drill==='misspells'}" :aria-pressed="drill==='misspells'" @click="practiceMisspells">{{ t('yourMisspells') }}</button>
         </div>
-        <MisspellEditor v-if="drill==='misspells' && !lesson" :key="authUser" />
-        <div v-if="displayWords.length && !lesson && drill!=='correct' && drill!=='misspells'" class="nav" :aria-label="t('wordDrills')">
+        <template v-if="drill==='misspells' && !lesson">
+          <MisspellEditor :key="authUser" />
+          <button v-if="displayWords.length" class="small secondary" @click="openWordSpelling">{{ t('reviewInWordSpelling') }}</button>
+        </template>
+        <div v-if="displayWords.length && !lesson && ['seq','rand','weak','repeat'].includes(drill)" class="nav" :aria-label="t('wordDrills')">
           <button :class="{active: drill==='seq'}" @click="drill='seq'">{{ t('seqMode') }}</button>
           <button :class="{active: drill==='rand'}" @click="drill='rand'">{{ t('randMode') }}</button>
           <button :class="{active: drill==='weak'}" @click="drill='weak'" :disabled="!weakUnlocked" :title="weakUnlocked ? '' : t('weakLocked')">{{ t('weakMode') }}</button>
           <button :class="{active: drill==='repeat'}" @click="drill='repeat'">{{ t('repeatMode') }}</button>
         </div>
-        <p v-if="drill==='correct' && !lesson" class="muted">{{ t('writingIntro') }}</p>
-        <p v-if="!weakUnlocked && !lesson && drill!=='correct' && drill!=='misspells'" class="muted" style="font-size:13px">{{ t('weakLocked') }} ({{ seenCount }}/{{ displayWords.length }})</p>
-        <template v-if="drill==='correct' && curriculumLoading && !displayWords.length">
+        <p v-if="(drill==='correct' || drill==='grammar') && !lesson" class="muted">{{ t('writingIntro') }}</p>
+        <p v-if="!weakUnlocked && !lesson && ['seq','rand','weak','repeat'].includes(drill)" class="muted" style="font-size:13px">{{ t('weakLocked') }} ({{ seenCount }}/{{ displayWords.length }})</p>
+        <template v-if="drill==='spell' && !lesson"></template>
+        <template v-else-if="(drill==='correct' || drill==='grammar') && curriculumLoading && !displayWords.length">
           <p v-if="!showFirstLessonInvite" role="status">{{ t('loadingPractice') }}</p>
         </template>
-        <template v-else-if="drill==='correct' && curriculumError">
+        <template v-else-if="(drill==='correct' || drill==='grammar') && curriculumError">
           <div v-if="!showFirstLessonInvite" role="alert"><p>{{ curriculumError }}</p><button class="small" @click="loadCurriculum">{{ t('retry') }}</button></div>
         </template>
         <div v-else-if="!displayWords.length" class="empty"><p>{{ t(drill==='misspells' ? 'misspellEmpty' : 'noWords') }}</p></div>
@@ -128,6 +165,15 @@ async function seeFirstLessonProgress() {
           <ul><li v-for="example in lessonSkill.examples" :key="example">{{ example }}</li></ul>
           <button ref="lessonButton" class="cta" @click="finishTeaching">{{ t('applyRule') }}</button>
         </section>
+        <section v-else-if="lesson?.kind==='spelling' && studying" class="micro-lesson" aria-labelledby="word-study-heading">
+          <h3 id="word-study-heading">{{ t('studySpelling') }}</h3>
+          <p class="repeat-word" :lang="spellingLocale">{{ current }}</p>
+          <p v-if="currentRecall" :lang="spellingLocale">{{ currentRecall.sample }}</p>
+          <p v-if="currentRecall" :lang="spellingLocale">{{ currentRecall.explanation }}</p>
+          <p v-if="currentRecall?.comparison" :lang="spellingLocale">{{ currentRecall.comparison }}</p>
+          <button class="small secondary" @click="() => speak()">{{ t('listen') }}</button>
+          <button class="cta" @click="finishWordStudy">{{ t('hideAndContinue') }}</button>
+        </section>
         <template v-else>
           <div v-if="currentExercise" class="writing-prompt">
             <p class="eyebrow">{{ practiceFocus }}</p>
@@ -135,8 +181,17 @@ async function seeFirstLessonProgress() {
             <p v-if="currentExercise.kind==='correct_word'" id="exercise-instruction">{{ t('fixWord') }} <mark lang="en">{{ currentExercise.incorrect }}</mark></p>
             <p v-else id="exercise-instruction">{{ t('fillWord') }}</p>
           </div>
-          <button v-else class="speak" @click="() => speak()" aria-label="Speak word"><span class="speak-icon">🔊</span> {{ t('listen') }}</button>
-          <button v-if="hintText && !hintShown" class="small secondary" @click="hintShown = true">{{ t('showHint') }}</button>
+          <div v-else-if="currentRecall">
+            <p v-if="currentRecall.check" class="eyebrow">{{ t('newWordCheck') }}</p>
+            <p id="recall-prompt" class="sentence-prompt" :lang="spellingLocale">{{ currentRecall.prompt }}</p>
+          </div>
+          <p v-else-if="lesson?.kind==='spelling'" id="recall-prompt" class="muted">{{ t('personalWordPrompt') }}</p>
+          <button v-if="!currentExercise" class="speak" @click="() => speak()" :aria-label="lesson?.kind==='spelling' ? t('listen') : 'Speak word'"><span class="speak-icon">🔊</span> {{ t('listen') }}</button>
+          <div v-if="lesson?.kind==='spelling' && feedback==='idle'" class="lesson-actions">
+            <button v-if="!currentRecall?.check" class="small secondary" @click="studying=true">{{ t('studySpelling') }}</button>
+            <button class="link" @click="continueWord">{{ t('skipWord') }}</button>
+          </div>
+          <button v-if="hintText && !hintShown && lesson?.kind!=='spelling'" class="small secondary" @click="hintShown = true">{{ t('showHint') }}</button>
           <p v-if="hintShown && hintText" style="font-size:15px">💡 {{ hintText }}</p>
           <p v-if="hintShown" class="muted" style="font-size:12px; margin-top:-8px">{{ t('hintUsedNote') }}</p>
           <p v-if="drill==='repeat' && current && !covered && !retrying && !lesson" class="repeat-word">{{ current }}</p>
@@ -150,36 +205,41 @@ async function seeFirstLessonProgress() {
               :class="['spell', feedback]"
               :readonly="feedback!=='idle'" maxlength="200" :aria-label="t('yourSpelling')"
               :disabled="resetting"
-              :aria-describedby="currentExercise ? 'exercise-prompt exercise-instruction' : undefined"
+              :aria-describedby="currentExercise ? 'exercise-prompt exercise-instruction' : lesson?.kind==='spelling' ? 'recall-prompt' : undefined"
               autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
               @paste="(e) => { if (drill === 'repeat') e.preventDefault() }"
               @keydown.meta.v="(e) => { if (drill === 'repeat') e.preventDefault() }"
               @keydown.ctrl.v="(e) => { if (drill === 'repeat') e.preventDefault() }"
             />
-            <button :class="['cta', feedback]" type="submit" :disabled="resetting">{{ feedback==='idle' ? t('check') : feedback==='correct' ? t('next') : t('retry') }}</button>
+            <button :class="['cta', feedback]" type="submit" :disabled="resetting">{{ feedback==='idle' ? t('check') : feedback==='correct' || currentRecall?.check ? t('next') : t('retry') }}</button>
           </form>
-          <button v-if="feedback==='wrong'" class="small secondary" @click="continueWord">{{ t('continueReview') }}</button>
+          <button v-if="feedback==='wrong' && !currentRecall?.check" class="small secondary" @click="continueWord">{{ t('continueReview') }}</button>
           <div v-if="feedback==='wrong'" class="reveal correction" role="status">
             <p>{{ t('youWrote') }}: <s>{{ submitted }}</s> · {{ t('reveal') }} <strong>{{ current }}</strong> <button v-if="!lesson?.first" class="link" @click="() => speak()">{{ t('hearAgain') }}</button></p>
             <p class="changed-spans"><span v-for="(span,i) in correctionSpans" :key="i">{{ t(({missing:'errorMissing',extra:'errorExtra',substituted:'errorSubstituted',transposed:'errorTransposed'} as const)[span.kind]) }}: <mark>{{ span.expected || '∅' }}</mark> → <s>{{ span.typed || '∅' }}</s> <small>({{ span.position }})</small></span></p>
-            <p v-if="hintText"><strong>{{ t('remember') }}:</strong> {{ hintText }}</p>
+            <p v-if="hintText && !currentRecall"><strong>{{ t('remember') }}:</strong> {{ hintText }}</p>
             <p v-if="practiceFocus" class="muted"><strong>{{ t('practiceFocus') }}:</strong> {{ practiceFocus }}</p>
-            <p class="muted">{{ t('reviewSoon') }}</p>
+            <p v-if="!currentRecall?.check" class="muted">{{ t('reviewSoon') }}</p>
           </div>
           <p v-if="feedback==='correct'" class="ok">{{ t('correct') }}</p>
-          <section v-if="feedback!=='idle' && spellingExplanation" class="answer-explanation" role="status">
+          <section v-if="feedback!=='idle' && spellingExplanation && !currentRecall" class="answer-explanation" role="status">
             <h3>{{ t('whyCorrect') }}</h3>
             <p lang="en">{{ spellingExplanation.explanation }}</p>
             <p class="contrast-example" lang="en">{{ spellingExplanation.contrast }}</p>
           </section>
+          <section v-else-if="feedback!=='idle' && currentRecall" class="answer-explanation" :lang="spellingLocale" role="status">
+            <h3 :lang="locale">{{ t('whyCorrect') }}</h3>
+            <p>{{ currentRecall.explanation }}</p>
+            <p v-if="currentRecall.comparison">{{ currentRecall.comparison }}</p>
+          </section>
         </template>
       </section>
     </div>
-    <div v-if="!lesson?.first" class="list-toggle">
+    <div v-if="!lesson?.first && lesson?.kind!=='spelling'" class="list-toggle">
       <button class="link" @click="showList = !showList">{{ showList ? t('hide') : t('manage') }} {{ t('wordList') }} ({{ savedWords.length }})</button>
     </div>
-    <WordManager v-if="showList && !lesson?.first" />
-    <section v-if="!lesson?.first" class="panel word-packs">
+    <WordManager v-if="showList && !lesson?.first && lesson?.kind!=='spelling'" />
+    <section v-if="!lesson?.first && lesson?.kind!=='spelling'" class="panel word-packs">
       <template v-if="curriculum.skills.length">
         <h3>{{ t('practiceSkill') }}</h3>
         <p class="muted">{{ t('pilotNote') }}</p>

@@ -3,12 +3,11 @@
 ## Warning this whole project is "vibe-coded"
 The only human writen line of code.
 
-A spelling and grammar practice app: read a sentence, type one corrected word
-or contraction, and learn why the spelling works. New profiles start in
-**Correct spelling** mode; existing drill preferences are preserved.
-Works as a guest (offline, browser storage) or with an account (progress synced
-to the server). The text-first pilot is in English. Existing word lists and
-optional dictation remain available in English, German and Spanish.
+A spelling practice app for words learners already know. New profiles start in
+**Word spelling**; existing drill preferences are preserved. Practice uses
+English, German or Spanish meaning cues, optional dictation, and personal words.
+**Grammar & usage** keeps English sentence exercises available separately.
+Guests can practise offline after content is cached; accounts sync progress.
 
 ## Privacy and licensing
 
@@ -65,7 +64,22 @@ those of the base image. The MIT grant only covers the original project
 material. Review the terms of any generated voice recordings before
 redistributing them.
 
-## Text-first learning
+## Word spelling
+
+- **Short review sessions:** bring back saved misspellings, personal words, and
+  words missed in practice. Repeating the same spelling error across different
+  days raises a word’s priority.
+- **Study, hide, spell:** study the whole word in a short example, then try it
+  again from memory. Study and immediate retries do not count as independent
+  spelling. Skip an unfamiliar word without scoring it.
+- **Progress:** track the first independent spelling answer seven or more days
+  after a mistake and whether the same spelling error returned. New-word checks
+  are reported separately and use reserved words that follow a practised pattern.
+- **Content:** add reviewed prompts, pronunciation contrasts, and new-word
+  checks in `backend/content/word-spelling.json`. Keep IDs stable for unchanged
+  exercises and use different IDs for materially changed prompts or answers.
+
+## English sentence practice
 
 - **42 exercises, three skills:** common spelling patterns, confusing words,
   and apostrophes/contractions. Correct a marked word or type a missing word;
@@ -237,8 +251,8 @@ What’s covered:
 | `tests/writing-practice.spec.ts` | Fresh-profile text-first practice, explanations, micro-lessons, bounded delayed retries, mistake notebook, navigation, offline content, spelling variants and guest-to-account import (mocked API) |
 | `tests/learning-logic.spec.ts` | Client/server writing-grade parity, exercise identities, skill evidence, balanced lesson selection, non-destructive retries and legacy learning/sync logic |
 
-Existing browser drill tests explicitly start with the saved `rand` mode;
-writing-practice tests use a fresh profile to verify the new `correct` default.
+Existing browser drill tests explicitly start with a saved mode;
+word-spelling tests use a fresh profile to verify the new default.
 
 `drill.spec.ts` seeds guest `localStorage` with a known word list and tracks the
 hidden current word via the `/api/audio/` request the Listen/Next buttons fire

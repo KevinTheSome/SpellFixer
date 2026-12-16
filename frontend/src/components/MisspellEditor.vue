@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { api } from '../api'
 import { useSpellingApp } from '../appContext'
 
-const { t, langName, contentLocale, wordSaving, wordMessage, wordError, resetting, saveWord } = useSpellingApp()
+const { t, langName, contentLocale, spellingLocale, wordSaving, wordMessage, wordError, resetting, saveWord } = useSpellingApp()
 const language = ref(contentLocale.value)
 const typed = ref('')
 const corrected = ref('')
@@ -49,7 +49,9 @@ async function suggest() {
 }
 
 async function save() {
-  if (!await saveWord(corrected.value, language.value, true, true)) return
+  const selectedLanguage=language.value
+  if (!await saveWord(corrected.value, selectedLanguage, true, true)) return
+  spellingLocale.value=selectedLanguage
   typed.value = ''
   corrected.value = ''
   wordMessage.value = t('wordSaved')

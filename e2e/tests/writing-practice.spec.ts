@@ -5,8 +5,8 @@ import {isCorrect,spellingKey,type Attempt,type Curriculum,type SavedTest} from 
 const curriculum=JSON.parse(readFileSync(new URL('../../backend/content/en/practice.json',import.meta.url),'utf8')) as Curriculum;
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type,Authorization','Access-Control-Allow-Methods':'GET,POST,DELETE,OPTIONS'};
 
-// Fresh profiles cover the new default; the existing suite opts into word-list drills.
-test.use({storageState:{cookies:[],origins:[]}});
+// Preserve coverage of profiles already using the original sentence mode.
+test.use({storageState:{cookies:[],origins:[{origin:'http://localhost:5173',localStorage:[{name:'st-drill',value:'correct'}]}]}});
 
 function mockApi() {
   const account:{attempts:Attempt[];tests:SavedTest[]}={attempts:[],tests:[]};
@@ -83,7 +83,7 @@ test('Your missspells saves the chosen correction and drills only marked words a
   await expect(page.getByRole('button',{name:'Next →',exact:true})).toBeVisible();
 });
 
-test('default practice is typed correction with explanations, assisted retries and a mistake notebook',async({page})=>{
+test('saved sentence practice has typed correction, explanations, assisted retries and a mistake notebook',async({page})=>{
   const audio:string[]=[];
   page.on('request',r=>{if(r.url().includes('/api/audio/')) audio.push(r.url())});
   await page.goto('/');
@@ -252,6 +252,8 @@ test('guest writing history imports to an account without deleting the guest cop
 
 test('the first lesson teaches a rule, reviews a miss after two sentences, and saves the real results',async({page})=>{
   await page.goto('/');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByRole('button',{name:'Open first lesson'}).click();
   await page.getByRole('button',{name:'Try the first lesson'}).click();
   await expect(page.getByText('has not → hasn’t')).toBeVisible();
   await page.getByRole('button',{name:'Put it into practice →'}).click();
@@ -278,6 +280,8 @@ test('the first lesson teaches a rule, reviews a miss after two sentences, and s
 
 test('guests can skip with the keyboard, reopen in Settings, and keep answers when they leave',async({page})=>{
   await page.goto('/');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByRole('button',{name:'Open first lesson'}).click();
   await page.getByRole('button',{name:'Skip onboarding'}).press('Enter');
   await page.reload();
   await expect(page.getByRole('button',{name:'Try the first lesson'})).toHaveCount(0);
@@ -295,7 +299,7 @@ test('guests can skip with the keyboard, reopen in Settings, and keep answers wh
   expect(attempts).toEqual([expect.objectContaining({exerciseId:'apostrophe_dont_01',correct:true})]);
 });
 
-test('signup shows the first lesson once and signing in clears a leftover import choice',async({page})=>{
+test('the first lesson remains available after signup and signing in clears a leftover import choice',async({page})=>{
   await page.goto('/');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   const importChoice=page.getByRole('checkbox',{name:'Import guest words, answers and tests when registering'});
@@ -310,12 +314,12 @@ test('signup shows the first lesson once and signing in clears a leftover import
   }
   await submitAccount('Register');
   await expect(page.getByRole('main',{name:'Settings'})).toBeVisible();
-  await page.getByRole('button',{name:'Practice',exact:true}).click();
+  await page.getByRole('button',{name:'Open first lesson'}).click();
   await expect(page.getByRole('button',{name:'Try the first lesson'})).toBeEnabled();
   await page.getByRole('button',{name:'Skip onboarding'}).click();
   await page.getByRole('button',{name:'Account',exact:true}).click();
   await page.getByRole('button',{name:'Logout → guest',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Try the first lesson'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Try the first lesson'})).toHaveCount(0);
   await page.getByRole('button',{name:'Close',exact:true}).click();
   await submitAccount('Login');
   await expect(page.getByRole('button',{name:'Start daily lesson'})).toBeEnabled();

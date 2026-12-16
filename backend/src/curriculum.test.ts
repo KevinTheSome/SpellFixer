@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { loadCurriculum, gradeExercise } from './curriculum.ts';
 
-const {skills,exercises}=loadCurriculum();
+const {skills,exercises,recall}=loadCurriculum();
 
 test('the writing pilot has unique, complete, word-sized exercises and explicit lessons',()=>{
   expect(exercises.length).toBeGreaterThanOrEqual(30);
@@ -30,6 +30,21 @@ test('the writing pilot has unique, complete, word-sized exercises and explicit 
       expect(gradeExercise(e,e.incorrect!)).toBe(false);
     } else expect(e.prompt).toContain('___');
   }
+});
+
+test('word-spelling cues hide answers and reserve new words for taught patterns',()=>{
+  const ids=[...recall,...exercises].map(e=>e.exerciseId);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(new Set(recall.map(e=>e.locale+':'+e.word.toLowerCase())).size).toBe(recall.length);
+  for(const locale of ['en','de','es']) expect(recall.filter(e=>e.locale===locale).length).toBeGreaterThanOrEqual(6);
+  for(const e of recall) {
+    expect(e.prompt.toLowerCase()).not.toContain(e.word.toLowerCase());
+    expect(e.sample).toContain(e.word);
+    expect(gradeExercise(e,e.word.normalize('NFD'))).toBe(true);
+    if(e.check) expect(recall.filter(w=>w.locale===e.locale && w.skill===e.skill && !w.check).length).toBeGreaterThanOrEqual(2);
+  }
+  const cafe=recall.find(e=>e.word==='café')!;
+  expect(gradeExercise(cafe,'cafe')).toBe(false);
 });
 
 test('exercise grading permits typography and regional spellings without discarding meaningful punctuation or case',()=>{
