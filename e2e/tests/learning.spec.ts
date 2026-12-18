@@ -47,6 +47,7 @@ test('packs do not replace saved words and language follows audio for guests and
   await page.getByPlaceholder('username',{exact:true}).fill(user);await page.getByPlaceholder('password',{exact:true}).fill('test12345');
   await page.getByRole('button',{name:'Register',exact:true}).click();
   await expect(page.locator('.authbar')).toContainText(user);
+  await page.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await expect(page.locator('.chips').first().locator('.chip')).toHaveCount(10);
   const spanish=page.locator('.pack-row').filter({hasText:'Spanish'}).filter({hasText:'starter'});
   const [spanishAudio]=await Promise.all([page.waitForRequest(r=>r.url().includes('/api/audio/es/')),spanish.getByRole('button',{name:'Use pack',exact:true}).click()]);
@@ -67,6 +68,7 @@ test('guest import, failed-save retry, idempotent sync and cross-device test his
   await page.getByRole('checkbox',{name:'Import guest words, answers and tests when registering'}).check();
   await page.getByRole('button',{name:'Register',exact:true}).click();
   await expect(page.locator('.authbar')).toContainText(`Synced as ${user}`);
+  await page.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await expect(page.locator('.save-status')).toContainText('Progress saved');
   await expect(page.locator('header .stats')).toContainText('0/1');
   const token=await page.evaluate(()=>localStorage.getItem('st-token')!);
@@ -87,6 +89,8 @@ test('guest import, failed-save retry, idempotent sync and cross-device test his
   expect((await request.post('http://localhost:3000/api/learning',{headers,data:{learningKey,attempts:[a],tests:[result]}})).ok()).toBeTruthy();
   const other=await browser.newContext();const second=await other.newPage();
   await second.goto('/');await second.getByRole('button',{name:'Account',exact:true}).click();await second.getByPlaceholder('username',{exact:true}).fill(user);await second.getByPlaceholder('password',{exact:true}).fill('test12345');await second.getByRole('button',{name:'Login',exact:true}).click();
+  await expect(second.locator('.authbar')).toContainText(`Synced as ${user}`);
+  await second.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await second.getByRole('button',{name:'Test',exact:true}).click();await expect(second.locator('.test-history')).toContainText('1/1');
   await other.close();
   expect((await request.get('http://localhost:3000/api/learning')).status()).toBe(401);

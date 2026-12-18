@@ -69,7 +69,6 @@ for(const account of [false,true]) test(`settings reset preserves ${account?'acc
   const deletions:string[]=[];page.on('request',r=>{if(r.method()==='DELETE')deletions.push(r.url())});
   await page.goto('/');
   if(account) await expect(page.getByRole('button',{name:'Retry sync',exact:true})).toBeEnabled();
-  await expect(page.locator('.brand')).toHaveText('SpellingTeacher');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Forest',exact:true}).click();
   await page.getByRole('button',{name:'Español',exact:true}).click();
@@ -112,7 +111,7 @@ for(const action of ['Login','Register']) test(`${action} persists identity befo
   await expect.poll(()=>failures).toBeGreaterThanOrEqual(2);
   await expect.poll(()=>page.evaluate(()=>localStorage.getItem('st-user'))).toBe('alice');
   await page.unroute('**/api/stats');await page.unroute('**/api/words');await page.reload();
-  await expect(page.locator('.account-trigger')).toContainText('alice');
+  await expect(page.locator('.account-trigger')).toHaveAttribute('title','alice');
   await expect(page.getByRole('button',{name:'Retry sync',exact:true})).toBeEnabled();
 });
 
@@ -120,7 +119,7 @@ test('token-only legacy sessions recover their username',async({page})=>{
   await page.route('**/api/**',stubApi({alice:{attempts:[],tests:[]}}));
   await page.addInitScript(()=>{localStorage.setItem('st-token','token-alice');localStorage.setItem('st-session','{')});
   await page.goto('/');
-  await expect(page.locator('.account-trigger')).toContainText('alice');
+  await expect(page.locator('.account-trigger')).toHaveAttribute('title','alice');
   expect(await page.evaluate(()=>localStorage.getItem('st-user'))).toBe('alice');
   await expect(page.getByRole('button',{name:'Retry sync',exact:true})).toBeEnabled();
 });
@@ -137,6 +136,7 @@ test('another tab cannot send or merge history using a different account token',
   await second.getByRole('button',{name:'Account',exact:true}).click();await second.getByRole('button',{name:'Logout → guest',exact:true}).click();
   await second.getByPlaceholder('username',{exact:true}).fill('bob');await second.getByPlaceholder('password',{exact:true}).fill('test12345');
   await second.getByRole('button',{name:'Login',exact:true}).click();await expect(second.locator('.authbar')).toContainText('Synced as bob');
+  await second.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await expect(second.getByRole('button',{name:'Retry sync',exact:true})).toBeEnabled();
   await page.unroute('**/api/learning',blocked);
   await page.getByRole('button',{name:'Retry sync',exact:true}).click();await expect(page.locator('.save-status')).toContainText('Progress saved');
@@ -146,7 +146,7 @@ test('another tab cannot send or merge history using a different account token',
   expect(cache['account:key-bob'].attempts.map((a:Attempt)=>a.id)).toContain(b.id);
   await page.getByRole('button',{name:'Account',exact:true}).click();await page.getByRole('button',{name:'Logout → guest',exact:true}).click();
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('st-session')!).username)).toBe('bob');
-  await second.reload();await expect(second.locator('.account-trigger')).toContainText('bob');
+  await second.reload();await expect(second.locator('.account-trigger')).toHaveAttribute('title','bob');
   await second.close();
 });
 
@@ -168,8 +168,9 @@ test('switching accounts waits for the new sync and ignores old account response
   await page.route('**/api/stats',r=>{if(r.request().headers().authorization==='Bearer token-bob')order.push('read');return r.fallback()});
   await page.goto('/');await page.getByRole('button',{name:'Account',exact:true}).click();await page.getByRole('button',{name:'Logout → guest',exact:true}).click();
   await page.getByPlaceholder('username',{exact:true}).fill('bob');await page.getByPlaceholder('password',{exact:true}).fill('test12345');await page.getByRole('button',{name:'Login',exact:true}).click();
-  await expect(page.locator('.account-trigger')).toContainText('bob');release();
+  await expect(page.locator('.account-trigger')).toHaveAttribute('title','bob');release();
   await expect.poll(()=>order.includes('read')).toBe(true);expect(order[0]).toBe('write');
+  await page.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await expect(page.getByRole('button',{name:'Retry sync',exact:true})).toBeEnabled();
   const cache=await page.evaluate(()=>JSON.parse(localStorage.getItem('st-learning')!)['account:key-bob']);
   expect(cache.attempts.map((a:Attempt)=>a.id)).toEqual([b.id]);
@@ -187,7 +188,7 @@ test('clear is blocked until a token-only session resolves its account identity'
   let deleted=false;page.on('request',r=>{if(r.method()==='DELETE')deleted=true});
   await page.goto('/');const clear=page.getByRole('button',{name:'clear stats',exact:true});await expect(clear).toBeDisabled();
   await clear.evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})));expect(deleted).toBe(false);
-  release();await expect(page.locator('.account-trigger')).toContainText('alice');await expect(clear).toBeEnabled();
+  release();await expect(page.locator('.account-trigger')).toHaveAttribute('title','alice');await expect(clear).toBeEnabled();
   await clear.click();await expect.poll(()=>deleted).toBe(true);
   await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('st-learning')!)[`account:${JSON.parse(localStorage.getItem('st-session')!).learningKey}`]?.pending)).toEqual([]);
   expect(accounts.alice.attempts).toEqual([]);

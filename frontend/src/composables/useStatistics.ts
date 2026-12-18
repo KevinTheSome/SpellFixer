@@ -79,13 +79,18 @@ export function useStatistics({ mode, owner, store, stats, view, dayStats, hourS
 
   const HEAT_DAYS = 182
   const serverDays = ref<DayActivity[]>([])
+  const activityLoading = ref(false)
   async function refreshActivity() {
     if (mode.value !== 'auth') return
     const key=owner.value,token=api.getToken(),data=store.value
+    activityLoading.value = true
     try {
       const a = await api.activity(HEAT_DAYS, localDay())
       if(owner.value===key && api.getToken()===token && store.value===data) serverDays.value = a.days
     } catch {}
+    finally {
+      if(owner.value===key && api.getToken()===token) activityLoading.value = false
+    }
   }
   const guestStreak = computed(() => streakOf(new Set(Object.keys(dayStats.value).filter(k => dayStats.value[k].total > 0))))
   const dayStreak = computed(() => mode.value === 'auth' ? stats.value.dayStreak : guestStreak.value.cur)
@@ -118,9 +123,9 @@ export function useStatistics({ mode, owner, store, stats, view, dayStats, hourS
   const chartBars = computed<Bar[]>(() => {
     if (chartRange.value === 'day') {
       const arr = mode.value === 'auth' ? serverHourly.value : (hourStats.value[localDay()] ?? Array(24).fill(0))
-      return arr.map((v, h) => ({ label: String(h), value: v, title: `${h}:00 — ${v} words` }))
+      return arr.map((v, h) => ({ label: String(h), value: v, title: `${h}:00 · ${t('wordsTyped')}: ${v}` }))
     }
-    return heatDays.value.slice(-rangeDays.value).map(d => ({ label: d.date.slice(5), value: d.total, title: `${d.date}: ${d.total} words` }))
+    return heatDays.value.slice(-rangeDays.value).map(d => ({ label: d.date.slice(5), value: d.total, title: `${d.date} · ${t('wordsTyped')}: ${d.total}` }))
   })
   const chartMax = computed(() => Math.max(1, ...chartBars.value.map(b => b.value)))
   const chartTotal = computed(() => chartBars.value.reduce((a, b) => a + b.value, 0))
@@ -161,7 +166,7 @@ export function useStatistics({ mode, owner, store, stats, view, dayStats, hourS
   return {
     chartRange, periodAttempts, periodIndependent, periodPractice, periodCorrect, periodAccuracy, periodSpelling,
     periodReviews, periodPatterns, periodSkills, mistakeNotebook, periodStreak, periodDayStreak, periodXp, board, boardLoading,
-    refreshBoard, serverDays, refreshActivity, dayStreak, bestDayStreak, serverHourly, refreshHourly,
+    refreshBoard, serverDays, refreshActivity, heatDays, activityLoading, dayStreak, bestDayStreak, serverHourly, refreshHourly,
     chartBars, chartMax, chartTotal, perWordRows, statTree,
   }
 }

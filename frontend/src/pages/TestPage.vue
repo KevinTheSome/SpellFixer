@@ -12,6 +12,7 @@ const {
 
 <template>
   <main id="center" class="test-view" :aria-label="t('selfTest')">
+    <h1 class="page-title">{{ t('testTitle') }}</h1>
     <section class="panel test-session">
       <template v-if="!testWords.length">
         <div class="nav test-levels" :aria-label="t('lang')">

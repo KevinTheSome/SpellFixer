@@ -57,7 +57,7 @@ test('default practice hides studied words, returns them later and keeps grammar
   expect(answers).toMatchObject([{exercise:'spelling',exerciseId:'recall_en_necessary',correct:true,assistance:'copy'}]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375);
   await page.getByRole('button',{name:'End lesson'}).click();
-  await page.getByRole('button',{name:'Grammar & usage'}).click();
+  await page.getByRole('combobox',{name:'Practice mode'}).selectOption('grammar');
   await expect(page.locator('#exercise-prompt')).toBeVisible();
 });
 

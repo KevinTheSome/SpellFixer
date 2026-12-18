@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Attempt } from '../../frontend/src/learning';
 
-test('every tab omits introductory headings and shares the same shell and card styling at every screen size',async({page})=>{
+test('every page shares the same responsive shell and card styling',async({page})=>{
   await page.goto('/');
   for(const width of [320,375,768,1440,1920]) {
     await page.setViewportSize({width,height:900});
@@ -9,16 +9,17 @@ test('every tab omits introductory headings and shares the same shell and card s
     for(const tab of ['Practice','My words','Test','Statistics','Settings']) {
       await page.locator('header nav').getByRole('button',{name:tab,exact:true}).click();
       await expect(page.locator('main')).toHaveAttribute('aria-label',tab);
-      await expect(page.locator('main .page-heading')).toHaveCount(0);
       await expect(page.getByText('Click listen, then spell what you hear',{exact:true})).toHaveCount(0);
       await page.evaluate(()=>window.scrollTo(0,0));
       const layout=await page.evaluate(()=>{
         const main=document.querySelector('main')!,panel=main.querySelector('.panel')!;
         const style=getComputedStyle(panel),mainBox=main.getBoundingClientRect();
-        return {shell:document.querySelector('header')!.getBoundingClientRect().width,width:mainBox.width,padding:getComputedStyle(main).padding,panelX:panel.getBoundingClientRect().x,radius:style.borderRadius,surface:style.backgroundColor,overflow:document.documentElement.scrollWidth>window.innerWidth};
+        const header=document.querySelector('header')!.getBoundingClientRect();
+        return {shell:document.querySelector('.app-shell')!.getBoundingClientRect().width,width:mainBox.width,mainX:mainBox.x,railEdge:header.right,padding:getComputedStyle(main).padding,panelX:panel.getBoundingClientRect().x,radius:style.borderRadius,surface:style.backgroundColor,overflow:document.documentElement.scrollWidth>window.innerWidth};
       });
-      expect(layout.width).toBe(width);
       expect(layout.shell).toBe(width);
+      if(width>=960) expect(layout.mainX).toBeCloseTo(layout.railEdge,1);
+      else expect(layout.width).toBe(width);
       expect(layout.overflow,`${tab} overflows at ${width}px`).toBe(false);
       if(!baseline) baseline=layout;
       expect(layout,`${tab} differs from the shared layout at ${width}px`).toEqual(baseline);
@@ -43,9 +44,51 @@ test('two non-black dark themes persist and statistics fills desktop and mobile'
   for (const width of [320,375,768,1440,1920]) {
     await page.setViewportSize({width,height:900});
     const box=await page.locator('main').boundingBox();
-    expect(box!.width).toBe(width);
+    expect(box!.width).toBeGreaterThan(width>=960 ? width*.75 : width-1);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
     await expect(page.getByRole('button',{name:'Day',exact:true})).toBeVisible();
+  }
+});
+
+test('practice modes keep the selector and workspace anchored on narrow, wide and short screens',async({page})=>{
+  await page.goto('/');
+  await expect(page.locator('.pack-row').first()).toBeVisible();
+  const selector=page.getByRole('combobox',{name:'Practice mode'});
+  const navigation=page.getByRole('navigation',{name:'Main navigation'});
+  for(const [width,height] of [[320,568],[375,812],[768,1024],[1280,800],[1920,1080],[568,320]]) {
+    await page.setViewportSize({width,height});
+    const resourcesTrigger=page.getByRole('button',{name:'Practice resources'});
+    if(width<760) await expect(resourcesTrigger).toBeVisible();
+    else await expect(page.locator('.word-packs')).toBeVisible();
+    await page.evaluate(()=>window.scrollTo(0,0));
+    const anchors=()=>page.evaluate(()=>{
+      const positions=['.app-nav','.practice-toolbar select','.practice-workspace',window.innerWidth<760 ? '.resources-trigger' : '.word-packs'].map(selector=>{
+        const {x,y,width}=document.querySelector(selector)!.getBoundingClientRect();
+        return [x,y,width].map(Math.round);
+      });
+      return { positions, overflow:document.documentElement.scrollWidth>window.innerWidth };
+    });
+    const baseline=await anchors();
+    expect(baseline.overflow).toBe(false);
+    for(const mode of ['spell','grammar','correct','misspells','word-list']) {
+      await selector.focus();
+      await selector.selectOption(mode);
+      await expect(selector).toBeFocused();
+      await expect(selector).toHaveValue(mode);
+      expect(await anchors(), `${mode} at ${width}×${height}`).toEqual(baseline);
+    }
+    if(width<960) {
+      const targets=await navigation.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().toJSON()));
+      expect(new Set(targets.map(box=>box.y)).size).toBe(1);
+      expect(targets.every(box=>box.width>=44 && box.height>=44)).toBe(true);
+    }
+    if(width<760) {
+      await resourcesTrigger.click();
+      const resources=page.getByRole('dialog',{name:'Practice resources'});
+      await expect(resources.getByRole('heading',{name:'Word packs'})).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(resources).not.toBeVisible();
+    }
   }
 });
 
@@ -74,6 +117,12 @@ test('one period filters summaries, reviews, patterns, history, word details, ch
   await expect(page.locator('.statistics-learning')).not.toContainText('outside');
   await expect(page.locator('.statistics-learning')).toContainText('t → d');
   await expect(page.locator('.board')).toContainText('range_30');
+  const calendar=page.getByRole('region',{name:'Activity',exact:true});
+  await expect(calendar.locator('.calendar-grid .calendar-cell')).toHaveCount(182);
+  await expect(calendar.locator('.activity-level-2').first()).toBeVisible();
+  await expect(calendar).toContainText('Active days: 7');
+  await calendar.getByText('Daily activity details').click();
+  await expect(calendar.getByRole('listitem').first()).toContainText('Words typed: 3');
   await page.getByRole('button',{name:'Week',exact:true}).click();
   await expect(summary).toHaveText(['100%','2','4','1','20']);
   await expect(page.locator('.statistics-learning')).toContainText('weekly');
@@ -82,6 +131,8 @@ test('one period filters summaries, reviews, patterns, history, word details, ch
   await expect(page.locator('.board')).toContainText('range_7');
   await page.getByRole('button',{name:'Day',exact:true}).click();
   await expect(summary).toHaveText(['100%','1','3','1','10']);
+  await expect(calendar).toContainText('Active days: 7');
+  await expect(page.locator('.statistics-chart .bar-col')).toHaveCount(24);
   await expect(page.locator('.statistics-learning')).not.toContainText('weekly');
   await expect(page.locator('.board')).toContainText('range_1');
   await page.locator('.statistics-words > summary').click();
@@ -118,6 +169,7 @@ test('personal words stay local for guests, sync for accounts, remain private an
   await page.getByPlaceholder('password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Register',exact:true}).click();
   await expect(page.locator('.authbar')).toContainText(`Synced as ${username}`);
+  await page.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await manager.getByPlaceholder('add word...').fill('Sternenlicht');
   await manager.getByLabel('Word language').selectOption('de');
   await manager.getByRole('checkbox').check();
@@ -141,6 +193,7 @@ test('personal words stay local for guests, sync for accounts, remain private an
   await second.getByPlaceholder('password',{exact:true}).fill(password);
   await second.getByRole('button',{name:'Login',exact:true}).click();
   await expect(second.locator('.authbar')).toContainText(`Synced as ${username}`);
+  await second.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await second.getByRole('button',{name:'My words',exact:true}).click();
   await expect(second.locator('.word-manager .chips')).toContainText('sternenlicht');
   const audio=second.waitForRequest(r=>r.url().includes('/api/audio/de/sternenlicht'));
@@ -177,6 +230,8 @@ test('leaderboard requires opt-in and ranks eligible XP by period',async({page,r
   }
   await page.addInitScript(session=>localStorage.setItem('st-session',JSON.stringify(session)),auth);
   await page.goto('/');
+  await page.getByRole('button',{name:'Statistics',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Activity',exact:true})).toContainText('Active days: 5');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Join public leaderboard',exact:true}).click();
   await expect(page.getByText('Your leaderboard entry is public.')).toBeVisible();

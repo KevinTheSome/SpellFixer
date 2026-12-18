@@ -1,24 +1,29 @@
 import {test,expect} from '@playwright/test';
 
-test('account dropdown sits beside clear stats, fits any screen and supports keyboard and outside dismissal',async({page})=>{
+test('the account dialog stays centered and supports keyboard and backdrop dismissal',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('st-stats',JSON.stringify({total:1,correct:0})));
   await page.goto('/');
   const trigger=page.getByRole('button',{name:'Account',exact:true});
   const panel=page.getByRole('dialog',{name:'Account',exact:true});
   await expect(panel).not.toBeVisible();
-  await expect(page.locator('.header-actions').getByRole('button',{name:'clear stats',exact:true})).toBeVisible();
-  await expect(page.locator('.header-actions').getByRole('button',{name:'Account',exact:true})).toBeVisible();
+  await expect(page.locator('footer').getByRole('button',{name:'clear stats',exact:true})).toBeVisible();
+  await expect(page.locator('header').getByRole('button',{name:'Account',exact:true})).toBeVisible();
   for(const [width,height] of [[1440,900],[768,900],[375,812],[320,568],[568,320]]) {
     await page.setViewportSize({width,height});
     await trigger.click();
     await expect(panel).toBeVisible();
+    expect(await panel.evaluate(dialog=>dialog.matches(':modal'))).toBe(true);
     const box=await panel.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x+box!.width).toBeLessThanOrEqual(width);
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.y+box!.height).toBeLessThanOrEqual(height);
+    expect(Math.abs(box!.x+box!.width/2-width/2)).toBeLessThan(1);
+    expect(Math.abs(box!.y+box!.height/2-height/2)).toBeLessThan(1);
     if(height===320) expect(box!.height).toBeGreaterThan(200);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    await expect(panel.getByRole('heading',{name:'Account',exact:true})).toBeInViewport();
+    if(height>=812) await expect(panel.getByRole('button',{name:'Register',exact:true})).toBeInViewport();
     await panel.getByRole('button',{name:'Register',exact:true}).scrollIntoViewIfNeeded();
     await expect(panel.getByRole('button',{name:'Register',exact:true})).toBeInViewport();
     await page.keyboard.press('Escape');
@@ -28,12 +33,19 @@ test('account dropdown sits beside clear stats, fits any screen and supports key
   await page.setViewportSize({width:375,height:812});
   await trigger.focus();
   await page.keyboard.press('Enter');
+  await expect(panel.getByRole('button',{name:'Close',exact:true})).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByPlaceholder('username',{exact:true})).toBeFocused();
-  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await panel.getByRole('button',{name:'Close',exact:true}).click();
   await expect(panel).not.toBeVisible();
+  await expect(trigger).toBeFocused();
   await trigger.click();
-  await page.locator('.brand').click();
+  const mobileBox=await panel.boundingBox();
+  await page.mouse.click(mobileBox!.x+4,mobileBox!.y+16);
+  await expect(panel).toBeVisible();
+  await page.mouse.click(4,4);
   await expect(panel).not.toBeVisible();
+  await expect(trigger).toBeFocused();
 
   await trigger.click();
   await page.getByPlaceholder('username',{exact:true}).fill(`missing_${crypto.randomUUID().slice(0,8)}`);

@@ -62,10 +62,10 @@ async function currentExercise(page:Page) {
   return exercise!;
 }
 
-test('Your missspells saves the chosen correction and drills only marked words after reload', async ({page})=>{
+test('Tricky words saves the chosen correction and drills only marked words after reload', async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
-  await page.getByRole('button',{name:'Your missspells',exact:true}).click();
+  await page.getByRole('combobox',{name:'Practice mode'}).selectOption('misspells');
   await expect(page.getByText('Add a corrected word to start this drill.')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
   await expect(page.getByLabel('Your spelling',{exact:true})).toHaveCount(0);
@@ -78,7 +78,7 @@ test('Your missspells saves the chosen correction and drills only marked words a
   await expect(page.getByRole('button',{name:'remove definitely (en)',exact:true})).toHaveCount(1);
   await expect(page.getByRole('button',{name:'remove definately (en)',exact:true})).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole('button',{name:'Your missspells',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('combobox',{name:'Practice mode'})).toHaveValue('misspells');
   await answer(page,'definitely');
   await expect(page.getByRole('button',{name:'Next →',exact:true})).toBeVisible();
 });
@@ -87,7 +87,7 @@ test('saved sentence practice has typed correction, explanations, assisted retri
   const audio:string[]=[];
   page.on('request',r=>{if(r.url().includes('/api/audio/')) audio.push(r.url())});
   await page.goto('/');
-  await expect(page.getByRole('button',{name:'Correct spelling',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('combobox',{name:'Practice mode'})).toHaveValue('correct');
   await expect(page.locator('#exercise-prompt')).toContainText('becaus');
   await expect(page.getByRole('button',{name:'Speak word',exact:true})).toHaveCount(0);
   await answer(page,'becaus');
@@ -245,7 +245,8 @@ test('guest writing history imports to an account without deleting the guest cop
   expect(saved.guest.attempts).toHaveLength(1);
   expect(saved['account:writing-test-key'].attempts).toHaveLength(1);
   await page.getByRole('button',{name:'Logout → guest',exact:true}).click();
-  await expect(page.locator('.account-trigger')).toContainText('Login');
+  await expect(page.locator('.account-trigger')).toHaveAttribute('title','Login');
+  await page.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await page.getByRole('button',{name:'Statistics',exact:true}).click();
   await expect(page.locator('.skill-progress')).toContainText('1/1');
 });
@@ -309,7 +310,7 @@ test('the first lesson remains available after signup and signing in clears a le
     await page.getByPlaceholder('username',{exact:true}).fill('writing-learner');
     await page.getByPlaceholder('password',{exact:true}).fill('test12345');
     await page.getByRole('button',{name:action,exact:true}).click();
-    await expect(page.locator('.account-trigger')).toContainText('writing-learner');
+    await expect(page.locator('.account-trigger')).toHaveAttribute('title','writing-learner');
     await page.getByRole('button',{name:'Close',exact:true}).click();
   }
   await submitAccount('Register');
@@ -319,8 +320,9 @@ test('the first lesson remains available after signup and signing in clears a le
   await page.getByRole('button',{name:'Skip onboarding'}).click();
   await page.getByRole('button',{name:'Account',exact:true}).click();
   await page.getByRole('button',{name:'Logout → guest',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Try the first lesson'})).toHaveCount(0);
+  await expect(importChoice).toBeVisible();
   await page.getByRole('button',{name:'Close',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Try the first lesson'})).toHaveCount(0);
   await submitAccount('Login');
   await expect(page.getByRole('button',{name:'Start daily lesson'})).toBeEnabled();
   await expect(page.getByRole('button',{name:'Try the first lesson'})).toHaveCount(0);

@@ -59,7 +59,7 @@ async function settings(page: Page, user: Account) {
   }, user);
   await page.goto('/');
   await expect(page.locator('.save-status')).toContainText('Progress saved');
-  await expect(page.locator('.account-trigger')).toContainText(user.username);
+  await expect(page.locator('.account-trigger')).toHaveAttribute('title',user.username);
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem('st-learning')!)[`account:${key}`]?.attempts.length, user.learningKey)).toBe(2);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
 }
@@ -200,6 +200,7 @@ for (const removeAccount of [false, true]) test(`settings ${removeAccount ? 'acc
     await expect(page.locator('.chips')).not.toContainText('friend');
     await page.getByRole('button', { name: 'Account', exact: true }).click();
     await page.getByRole('button', { name: 'Logout → guest', exact: true }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
   } else {
     expect(cache.session.token).toBe('');
     await expect(page.getByRole('button', { name: 'Delete account', exact: true })).toHaveCount(0);

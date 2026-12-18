@@ -62,6 +62,7 @@ async function confirmDeletion(removeAccount: boolean) {
 
 <template>
   <main id="center" class="settings-view" :aria-label="t('settings')">
+    <h1 class="page-title">{{ t('settings') }}</h1>
     <section class="panel theme-panel">
       <h3>{{ t('theme') }}</h3>
       <p class="muted" style="margin:0 0 12px">{{ t('preset') }}</p>

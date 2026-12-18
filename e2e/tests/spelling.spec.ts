@@ -9,7 +9,6 @@ test('health + guest drill + auth flow', async ({ page, request }) => {
   await page.goto('/');
 
   // guest mode visible
-  await expect(page.locator('.brand')).toContainText('SpellingTeacher');
   await expect(page.locator('.authbar')).toContainText('Guest mode');
   await expect(page.locator('button.speak')).toBeVisible();
   await expect(page.locator('input.spell')).toBeVisible();
@@ -26,6 +25,7 @@ test('health + guest drill + auth flow', async ({ page, request }) => {
   await page.locator('.authbar input[placeholder="password"]').fill('test1234');
   await page.getByRole('button', { name: 'Register' }).click();
   await expect(page.locator('.authbar')).toContainText(`Synced as ${user}`, { timeout: 5000 });
+  await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Close' }).click();
 
   // backend words should be seeded (10 defaults) + check stats reset
   await page.getByRole('button', { name: /manage/ }).click();

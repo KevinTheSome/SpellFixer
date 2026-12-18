@@ -194,6 +194,8 @@ test('a recreated username cannot inherit an older account cache or legacy summa
   await page.getByPlaceholder('username',{exact:true}).fill('alice');
   await page.getByPlaceholder('password',{exact:true}).fill('new-account-password');
   await page.getByRole('button',{name:'Login',exact:true}).click();
+  await expect(page.locator('.authbar')).toContainText('Synced as alice');
+  await page.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await expect(page.locator('.save-status')).toContainText('Progress saved');
   await expect(page.getByRole('alert')).toContainText('Older account-only offline history');
   expect(state.attempts).toEqual([]);expect(state.tests).toEqual([]);
