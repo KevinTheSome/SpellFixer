@@ -9,10 +9,10 @@ const CONTENT_DIR = process.env.CONTENT_DIR || join(dirname(fileURLToPath(import
 type PackEntry = { word: string; locale: string; syllables?: string[]; tags?: string[]; difficulty?: number; hint?: string; variants?:string[] };
 type PackMeta = { id: string; locale: string; name: string; count: number; minDifficulty: number | null; maxDifficulty: number | null };
 
-// ponytail: directory scan, new pack = new folder/file, no code change
-export function listPacks(): PackMeta[] {
-  const out: PackMeta[] = [];
-  if (!existsSync(CONTENT_DIR)) return out;
+function readPacks() {
+  const entriesById = new Map<string, PackEntry[]>();
+  const catalog: PackMeta[] = [];
+  if (!existsSync(CONTENT_DIR)) return { entriesById, catalog };
   for (const locale of readdirSync(CONTENT_DIR, { withFileTypes: true })) {
     if (!locale.isDirectory()) continue;
     const packsDir = join(CONTENT_DIR, locale.name, "packs");
@@ -23,27 +23,32 @@ export function listPacks(): PackMeta[] {
       try {
         const entries = JSON.parse(readFileSync(join(packsDir, f.name), "utf8")) as PackEntry[];
         const diffs = entries.map(e => e.difficulty).filter((d): d is number => typeof d === "number");
-        out.push({
-          id: `${locale.name}/${name}`,
+        const id = `${locale.name}/${name}`;
+        catalog.push({
+          id,
           locale: locale.name,
           name,
           count: entries.length,
           minDifficulty: diffs.length ? Math.min(...diffs) : null,
           maxDifficulty: diffs.length ? Math.max(...diffs) : null,
         });
+        entriesById.set(id, entries);
       } catch { /* skip unreadable pack */ }
     }
   }
-  return out.sort((a, b) => a.id.localeCompare(b.id));
+  catalog.sort((a, b) => a.id.localeCompare(b.id));
+  return { entriesById, catalog };
+}
+
+let packs: ReturnType<typeof readPacks> | undefined;
+
+export function listPacks(): PackMeta[] {
+  return (packs ??= readPacks()).catalog;
 }
 
 export function loadPack(locale: string, name: string): PackEntry[] | null {
   if (!/^[a-zA-Z-]{2,10}$/.test(locale) || !/^[a-zA-Z0-9-]+$/.test(name)) return null;
-  const p = join(CONTENT_DIR, locale, "packs", `${name}.json`);
-  if (!existsSync(p)) return null;
-  try {
-    return JSON.parse(readFileSync(p, "utf8")) as PackEntry[];
-  } catch { return null; }
+  return (packs ??= readPacks()).entriesById.get(`${locale}/${name}`) ?? null;
 }
 
 export function handleContent(req: Request, url: URL) {

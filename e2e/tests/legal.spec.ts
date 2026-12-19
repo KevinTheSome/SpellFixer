@@ -15,10 +15,12 @@ test('the footer and account form link to public legal notices', async ({ page }
   await footer.getByRole('link', { name: 'Notice at Collection' }).click();
   await expect(page.getByRole('heading', { name: 'Privacy Policy' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Notice at Collection' })).toBeInViewport();
+  await expect(page.getByText('Abuse-prevention data:', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Español' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Back to SpellFixer' }).click();
   await footer.getByRole('link', { name: 'Terms of Use' }).click();
   await expect(page.getByRole('heading', { name: 'Terms of Use' })).toBeVisible();
+  await expect(page.getByText(/temporarily limit requests to keep SpellFixer available/)).toBeVisible();
 });
 
 test('reminder clicks prefer Practice over legal tabs and open it when needed', async () => {

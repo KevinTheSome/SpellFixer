@@ -1,6 +1,6 @@
 import { sql, num, isUniqueViolation } from "../db.ts";
 import { listPacks, loadPack } from "../content.ts";
-import { json, body, lockSession, type User } from "../http.ts";
+import { json, body, databaseBusy, lockSession, type User } from "../http.ts";
 
 export async function handleWords(req: Request, url: URL, user: User) {
   const path = url.pathname;
@@ -36,6 +36,7 @@ export async function handleWords(req: Request, url: URL, user: User) {
       });
     } catch (e:any) {
       if (isUniqueViolation(e)) return json({ error: "word already exists" }, 409);
+      if (databaseBusy(e)) throw e;
       return json({ error: "db error" }, 500);
     }
   }

@@ -122,6 +122,36 @@ test('local-save failures stay visible and retry works while the account is offl
   })).toBe(1);
 });
 
+test('throttled sync keeps the answer on this device and waits before replaying it once', async ({page,context})=>{
+  const state=await server(context);
+  await page.addInitScript(session=>localStorage.setItem('st-session',JSON.stringify(session)),{
+    token:state.token,username:state.username,learningKey:state.learningKey,
+  });
+  let firstUpload=0, retriedAt=0, uploads=0;
+  await page.route('**/api/learning',async route=>{
+    if(route.request().method()!=='POST') return route.fallback();
+    uploads++;
+    if(uploads>1) {
+      retriedAt=Date.now();
+      return route.fallback();
+    }
+    firstUpload=Date.now();
+    await route.fulfill({status:429,headers:{...cors,'Retry-After':'2','Access-Control-Expose-Headers':'Retry-After'},json:{error:'Too many requests'}});
+  });
+  await ready(page);
+  await answer(page,'wrong');
+  await expect(page.getByRole('alert').filter({hasText:'Sync paused briefly'})).toBeVisible();
+  await expect(page.locator('.save-status')).toContainText('sync pending');
+  expect(await page.evaluate(key=>JSON.parse(localStorage.getItem('st-learning')!)[`account:${key}`].pending.length,state.learningKey)).toBe(1);
+  await page.getByRole('button',{name:'Retry sync',exact:true}).click();
+  expect(uploads).toBe(1);
+  await expect.poll(()=>state.attempts.length).toBe(1);
+  expect(uploads).toBe(2);
+  expect(retriedAt-firstUpload).toBeGreaterThanOrEqual(2000);
+  await expect(page.locator('.save-status')).toContainText('Progress saved');
+  await expect(page.getByRole('alert').filter({hasText:'Sync paused briefly'})).toHaveCount(0);
+});
+
 test('applying a pack from the new spelling home grades the word that was spoken',async({page,context})=>{
   await server(context);
   await page.addInitScript(()=>{

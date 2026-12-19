@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { useSpellingApp } from '../appContext'
 
 const { t, langName, contentLocale, spellingLocale, wordSaving, wordMessage, wordError, resetting, saveWord } = useSpellingApp()
@@ -41,8 +41,8 @@ async function suggest() {
     } else if (!result.suggestions.length) {
       notice.value = 'misspellNone'
     }
-  } catch {
-    if (typed.value===original) notice.value = 'misspellUnavailable'
+  } catch (error) {
+    if (typed.value===original) notice.value = error instanceof ApiError && error.retryAt ? 'misspellThrottled' : 'misspellUnavailable'
   } finally {
     searching.value = false
   }

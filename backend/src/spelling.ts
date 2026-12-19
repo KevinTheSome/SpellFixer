@@ -9,8 +9,7 @@ const dictionaries = {
 type Locale = keyof typeof dictionaries;
 const checkers = new Map<Locale, Promise<ReturnType<typeof nspell>>>();
 
-export async function handleSuggestions(req: Request, url: URL) {
-  if (url.pathname !== "/api/spelling/suggestions" || req.method !== "POST") return;
+export async function handleSuggestions(req: Request) {
   const { word, locale } = await body<{ word?: string; locale?: string }>(req);
   if (typeof word !== "string" || word.length > 50 || (locale !== "en" && locale !== "de" && locale !== "es")) {
     return json({ error: "Word and language required" }, 400);

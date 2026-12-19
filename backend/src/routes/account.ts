@@ -1,7 +1,7 @@
 import { sql } from "../db.ts";
 import { json, body, lockSession, type User } from "../http.ts";
 
-export async function handleAccount(req: Request, url: URL, user: User) {
+export async function handleAccount(req: Request, url: URL, user: User, limitDeletion: () => Response | undefined) {
   const path = url.pathname;
   if (path === "/api/account/leaderboard") {
     const noCache = { "Cache-Control": "no-store" };
@@ -23,6 +23,8 @@ export async function handleAccount(req: Request, url: URL, user: User) {
   if (req.method !== "DELETE" || (path !== "/api/account" && path !== "/api/account/data")) return;
   const { password } = await body<{ password: string }>(req);
   if (typeof password !== "string" || !password.trim()) return json({ error: "current password required" }, 400);
+  const limited = limitDeletion();
+  if (limited) return limited;
 
   return sql.begin(async tx => {
     if (!await lockSession(tx, req, user)) return json({ error: "unauthorized" }, 401);

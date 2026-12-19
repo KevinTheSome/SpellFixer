@@ -1,5 +1,5 @@
 import { sql, num, isUniqueViolation } from "../db.ts";
-import { json, body, getAuth, bearerToken } from "../http.ts";
+import { json, body, databaseBusy, getAuth, bearerToken } from "../http.ts";
 
 export async function handleAuth(req: Request, url: URL) {
   const path = url.pathname;
@@ -12,12 +12,15 @@ export async function handleAuth(req: Request, url: URL) {
     if (!/^[a-z0-9_\-]+$/.test(u)) return json({ error: "username: a-z 0-9 _ - only" }, 400);
     const hash = await Bun.password.hash(p);
     try {
-      const rows = await sql`INSERT INTO users (username, password_hash) VALUES (${u},${hash}) RETURNING id, learning_key`;
-      const token = crypto.randomUUID();
-      await sql`INSERT INTO tokens (token, user_id) VALUES (${token},${(rows[0] as any).id})`;
-      return json({ token, username: u, learningKey: rows[0].learning_key });
+      return await sql.begin(async tx => {
+        const [user] = await tx`INSERT INTO users (username, password_hash) VALUES (${u},${hash}) RETURNING id, learning_key`;
+        const token = crypto.randomUUID();
+        await tx`INSERT INTO tokens (token, user_id) VALUES (${token},${user.id})`;
+        return json({ token, username: u, learningKey: user.learning_key });
+      });
     } catch (e:any) {
       if (isUniqueViolation(e)) return json({ error: "username taken" }, 409);
+      if (databaseBusy(e)) throw e;
       return json({ error: "db error" }, 500);
     }
   }

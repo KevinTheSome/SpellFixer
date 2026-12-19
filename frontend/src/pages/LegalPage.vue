@@ -18,7 +18,7 @@ if (location.hash === '#collection') {
   <main class="legal">
     <a class="legal-back" href="/">← Back to SpellFixer</a>
     <h1>{{ title }}</h1>
-    <p>Last updated: December 16, 2026.</p>
+    <p>Last updated: December 19, 2026.</p>
     <p>
       Service operator and data controller:
       <strong>{{ operator || 'not configured for this deployment' }}</strong>.
@@ -38,6 +38,7 @@ if (location.hash === '#collection') {
           <li><strong>Identifiers and account credentials:</strong> To create and secure an optional account, the server receives your username and password and stores a password hash, account ID, creation date and session tokens. The live account keeps these until deletion; individual sessions are revoked when you sign out or delete account data. You can practise without providing credentials.</li>
           <li><strong>Practice activity and text you enter:</strong> Guest answers, saved words, test results and progress are stored in your browser. If you have an account, the service stores synced answers, saved words, test results, scores and dates/times to track progress and schedule reviews. Guest history is uploaded only if you choose to import it when registering. Synced records stay until you clear them or delete the account.</li>
           <li><strong>Request information:</strong> Hosting systems process IP addresses, browser details and request URLs to deliver and secure the service. When requesting spelling suggestions, the server also receives the requested word and language. This lookup does not create a practice record by itself. A speech-model download requests language assets; sanoTTS generates pronunciation on your device without sending the spoken word to SpellFixer’s server. See hosting and retention below.</li>
+          <li><strong>Abuse-prevention data:</strong> SpellFixer uses your IP address and, for some signed-in requests, your internal account ID to limit how often features can be called. The app keeps request counters and timing by feature in server memory. Idle counters are removed once their limits have recovered, within about 30 minutes, and all counters clear when the server restarts. The limiter does not store passwords, sign-in tokens or practice content. Separate hosting and security logs follow the operator’s retention policy below.</li>
           <li><strong>Optional leaderboard:</strong> If you join, anyone can see your username and XP, including scores from past practice. Your choice is recorded until you leave, delete account data or delete the account. Leaving takes you off the live board; it cannot erase copies other people saved.</li>
           <li><strong>Optional reminders:</strong> If enabled, the server uses your time zone, reminder time, push address and subscription keys, and records the last delivery day. Settings are kept until you turn reminders off, delete account data or delete the account. Invalid subscriptions are removed when the push service reports that they have expired.</li>
           <li><strong>Privacy correspondence:</strong> If you write to us, we use your email address and message to handle the request and keep a record as needed to document our response or meet legal obligations.</li>
@@ -50,7 +51,7 @@ if (location.hash === '#collection') {
       </section>
       <section>
         <h2>Service providers, hosting and retention</h2>
-        <p>Our hosting and database providers receive the information needed to run the site and store account data. When reminders are enabled, Google’s push service handles notification delivery. GitHub’s scheduled job triggers the reminder check without receiving individual subscription or practice records. GitHub’s own privacy terms apply when you follow the repository link.</p>
+        <p>Our hosting and database providers receive the information needed to run the site and store account data. If the deployment uses a traffic protection provider, it processes technical request information to identify and limit abusive traffic. When reminders are enabled, Google’s push service handles notification delivery. GitHub’s scheduled job triggers the reminder check without receiving individual subscription or practice records. GitHub’s own privacy terms apply when you follow the repository link.</p>
         <p>{{ hosting || 'The reference deployment uses Render for web hosting and Neon for the database. Hosting regions, log and backup retention, and any safeguards for international transfers must be provided by the operator of this deployment.' }}</p>
         <p>Deletion removes the relevant data from the live service. Backup copies, if retained, are subject to the deployment’s backup retention period. Copies in other browsers must be cleared on those devices.</p>
       </section>
@@ -76,6 +77,7 @@ if (location.hash === '#collection') {
         <h2>Your account and content</h2>
         <p>Protect your sign-in details and choose a nickname if you plan to use the public leaderboard. Only submit material you have the right to use; avoid including personal or confidential information in saved words or answers. You keep your rights to your content and allow the service to process it to provide the features you choose. Do not access other people’s accounts or disrupt the service.</p>
         <h2>Availability and licensing</h2>
+        <p>We may temporarily limit requests to keep SpellFixer available. This can affect sign-in, suggestions and account sync, including when several people share an internet connection. If a request is limited, wait and try again. Do not circumvent these limits or use automation that disrupts the service.</p>
         <p>The service may change or become unavailable. These terms do not limit your statutory rights or change the <a href="/licenses.txt">project’s source license</a>. See the <a href="/?legal=privacy">Privacy Policy</a> for your data choices.</p>
       </section>
     </template>

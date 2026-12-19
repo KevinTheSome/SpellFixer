@@ -4,7 +4,7 @@ import { json, body, lockSession, type User } from "../http.ts";
 import { XP_PER_CORRECT } from "../xp.ts";
 import { loadCurriculum, gradeExercise } from "../curriculum.ts";
 
-export async function handleLearning(req: Request, url: URL, user: User) {
+export async function handleLearning(req: Request, url: URL, user: User, limit: (cost: number) => Response | undefined) {
   const path = url.pathname;
   // Append-only, idempotent sync. A guest can import the same history without double counting.
   if (path === '/api/learning' && req.method === 'GET') {
@@ -16,7 +16,10 @@ export async function handleLearning(req: Request, url: URL, user: User) {
     const data = await body<any>(req);
     const uuid = (v:unknown) => typeof v==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
     const text = (v:unknown,max:number) => typeof v==='string' && v.length>0 && v.length<=max;
-    if (!Array.isArray(data.attempts) || !Array.isArray(data.tests) || data.attempts.length>500 || data.tests.length>100) return json({error:'invalid sync batch'},400);
+    const validBatch = Array.isArray(data.attempts) && Array.isArray(data.tests) && data.attempts.length<=500 && data.tests.length<=100;
+    const limited = limit(validBatch ? 1 + Math.floor((data.attempts.length + 2 * data.tests.length) / 100) : 1);
+    if (limited) return limited;
+    if (!validBatch) return json({error:'invalid sync batch'},400);
     if (!uuid(data.learningKey)) return json({error:'learning key required; refresh your session'},400);
     const normalized:any[]=[];
     const content=new Map(listPacks().flatMap(p=>loadPack(p.locale,p.name)??[]).map(e=>[`${e.locale}:${e.word.normalize('NFC').toLowerCase()}`,e]));

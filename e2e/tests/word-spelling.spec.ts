@@ -64,6 +64,7 @@ test('default practice hides studied words, returns them later and keeps grammar
 test('saved misspellings come first and Spanish accents are scored',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('st-extra-words',JSON.stringify([{word:'café',locale:'es',misspell:true}])));
   await page.goto('/');
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('st-curriculum'))).not.toBeNull();
   await page.getByLabel('Word language').selectOption('es');
   await page.getByRole('button',{name:'Start spelling practice'}).click();
   await expect(page.locator('#recall-prompt')).toHaveAttribute('lang','es');

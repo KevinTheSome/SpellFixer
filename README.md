@@ -27,8 +27,9 @@ Set these public frontend build variables in the hosting dashboard (or in
 | `VITE_PRIVACY_EMAIL` | A monitored private inbox for privacy and support requests. Never send users to public GitHub issues for these requests. |
 | `VITE_PRIVACY_HOSTING_EN` | Hosting/database providers and regions, log and backup retention, and any international transfer safeguards and how to obtain a copy. |
 
-Review the notice against the actual deployment before publishing it. Confirm
-which laws apply, provider data-processing terms and transfer safeguards, any
+Review the notice against the actual deployment before publishing it. List any
+CDN, security proxy or other traffic-protection provider and its request-log
+retention. Confirm which laws apply, provider data-processing terms and transfer safeguards, any
 required representative or DPO details, and past-12-month California
 collection, disclosure, sale or sharing practices where applicable. Add any
 additional required request channels; verify requests without asking for
@@ -230,7 +231,32 @@ excludes them automatically.
 The static site and API use Render's free tiers; Neon persists the account
 data. The free API can take about a minute to wake after inactivity.
 
-### Enable daily notifications
+## Protect a public deployment
+
+The API has [request budgets and resource limits](backend/README.md#api-limits).
+The browser waits before retrying throttled sync and keeps pending answers on
+the device. Health checks and CORS preflights remain available while requests
+are being throttled.
+
+- Set up upstream DDoS protection for public sites, including the API. On
+  Render, see its [DDoS protection documentation](https://render.com/docs/ddos-protection).
+  For a public self-host, use a protected reverse proxy or CDN with connection,
+  request-size and rate limits. Restrict access to the origin and database;
+  publishing an alternate API address can let traffic bypass the proxy.
+- With no proxy setting, SpellFixer keys IP limits by the immediate connection
+  address. Set the API's `TRUSTED_PROXY_IP` only when that exact address belongs
+  to a proxy you trust and the proxy **replaces** `X-Real-IP` with one verified
+  client IP. Strip incoming `X-Real-IP` and do not pass through arbitrary
+  forwarding headers. Invalid or missing forwarded addresses use the proxy's
+  address. If your host cannot guarantee this configuration, leave the setting
+  unset and enforce per-client limits at the edge; clients behind the same
+  proxy or shared connection may share an application bucket.
+- The default Compose setup is for local development. Keep the API reachable
+  through the production proxy only. Check normal sign-in and sync traffic
+  before tuning thresholds. If you run multiple API instances, coordinate
+  limits at the edge; each application's counters are local and reset on restart.
+
+## Enable daily notifications
 
 This is optional. The installed app works before push is configured.
 

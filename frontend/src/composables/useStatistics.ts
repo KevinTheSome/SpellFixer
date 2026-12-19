@@ -69,6 +69,7 @@ export function useStatistics({ mode, owner, store, stats, view, dayStats, hourS
   const board = ref<LeaderEntry[]>([])
   const boardLoading = ref(false)
   async function refreshBoard() {
+    if (view.value !== 'stats') return
     boardLoading.value = true
     const range = chartRange.value
     try { const entries = await api.leaderboard(10, rangeDays.value, localDay()); if (chartRange.value===range) board.value = entries }

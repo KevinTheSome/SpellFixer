@@ -16,10 +16,45 @@ function headers(): Record<string,string> {
   if (t) h["Authorization"] = `Bearer ${t}`;
   return h;
 }
+export class ApiError extends Error {
+  readonly status: number
+  readonly retryAt: number
+
+  constructor(message: string, status: number, retryAt = 0) {
+    super(message)
+    this.status = status
+    this.retryAt = retryAt
+  }
+}
+
+const cooldowns = new Map<string, ApiError>()
+
+function retryTime(value: string | null) {
+  const now = Date.now()
+  const time = value && /^\d+$/.test(value) ? now + Number(value) * 1000 : Date.parse(value ?? '')
+  return Number.isFinite(time) ? Math.max(now + 1000, time) : now + 2000
+}
+
 async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
+  const route = path.split('?')[0].replace(/^\/api\/words\/\d+$/, '/api/words/:id')
+  const key = `${opts.method ?? 'GET'} ${route}`
+  const cooldown = cooldowns.get(key)
+  if (cooldown && cooldown.retryAt > Date.now()) throw cooldown
+  cooldowns.delete(key)
   const res = await fetch(`${BASE}${path}`, { ...opts, headers: { ...headers(), ...(opts.headers as any||{}) } });
   const data = await res.json().catch(()=>({}));
-  if (!res.ok) throw new Error((data as any).error || `HTTP ${res.status}`);
+  if (!res.ok) {
+    if (res.status === 429 || res.status === 503 && res.headers.has('Retry-After')) {
+      const error = new ApiError(
+        res.status === 429 ? 'Too many requests. Wait a moment and try again.' : 'Server is busy. Wait a moment and try again.',
+        res.status,
+        Math.max(retryTime(res.headers.get('Retry-After')), cooldowns.get(key)?.retryAt ?? 0),
+      )
+      cooldowns.set(key, error)
+      throw error
+    }
+    throw new ApiError(typeof data?.error === 'string' ? data.error : `HTTP ${res.status}`, res.status)
+  }
   return data as T;
 }
 
@@ -43,7 +78,13 @@ export const api = {
    addWord: (word:string,locale='en',confirmed=false,misspell=false)=> req<{id:number,word:string}>("/api/words",{method:"POST",body:JSON.stringify({word,locale,confirmed,...(misspell ? {misspell} : {})})}),
    spellingSuggestions: (word:string,locale:string)=> req<{suggestions:string[],correct:boolean}>("/api/spelling/suggestions",{method:"POST",body:JSON.stringify({word,locale})}),
    learning: ()=>req<{learningKey:string,attempts:Attempt[],tests:SavedTest[]}>('/api/learning'),
-   syncLearning: (attempts:Attempt[],tests:SavedTest[],learningKey:string)=>req<{ok:boolean}>('/api/learning',{method:'POST',body:JSON.stringify({attempts,tests,learningKey})}),
+   syncLearning: (attempts:Attempt[],tests:SavedTest[],learningKey:string)=>req<{ok:boolean}>('/api/learning',{
+     method:'POST',
+     body:JSON.stringify({
+       attempts, learningKey,
+       tests:tests.map(({answers,...test})=>({...test,answers:answers?.map(({id})=>({id}))})),
+     }),
+   }),
   deleteWord: (id:number)=> req<{ok:boolean}>(`/api/words/${id}`,{method:"DELETE"}),
   stats: ()=> req<Stats>("/api/stats"),
   resetStats: ()=> req<{learningKey:string}>("/api/stats",{method:"DELETE"}),

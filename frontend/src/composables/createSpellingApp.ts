@@ -1,5 +1,5 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { api, isLoggedIn, type PackMeta, type PackEntry, type Stats, type Session } from '../api'
+import { api, ApiError, isLoggedIn, type PackMeta, type PackEntry, type Stats, type Session } from '../api'
 import { xpProgress } from '../xp'
 import { normalize, wordKey, spellingKey, isCorrect, eligible, mergeAttempts, reviews, patterns, align, buildLesson, queueLessonRetry, validAnswer, learningBatch, spellingLesson, type LearningStore, type Attempt, type LearningWord, type SavedTest, type Curriculum } from '../learning'
 import { useI18n } from '../i18n'
@@ -156,7 +156,7 @@ export function createSpellingApp() {
   async function usePack(p: PackMeta) {
     packApplying.value = p.id
     try {
-      const entries = await api.getPack(p.locale, p.name)
+      const entries = packEntries.value[p.id] ?? await api.getPack(p.locale, p.name)
       const list = entries.map(e => e.word)
       if (!list.length) return
       dismissFirstLessonOffer()
@@ -312,6 +312,22 @@ export function createSpellingApp() {
     finally {localWrites.value[key]--;updateSaveState()}
   }
   let syncing:Promise<void>|null = null
+  let syncRetryTimer: number | undefined
+  let syncRetryCount = 0
+  function clearSyncRetry() {
+    window.clearTimeout(syncRetryTimer)
+    syncRetryTimer = undefined
+    syncRetryCount = 0
+  }
+  function scheduleSyncRetry(error: ApiError, retry: () => void) {
+    syncError.value = t('syncThrottled')
+    const delay = Math.max(error.retryAt - Date.now(), 1000 * 2 ** Math.min(syncRetryCount++, 6))
+    syncRetryTimer = window.setTimeout(() => {
+      syncRetryTimer = undefined
+      if (navigator.onLine && !resetting.value && mode.value === 'auth') retry()
+    }, Math.min(delay + Math.random() * 250, 2_147_483_647))
+  }
+  watch([owner, mode], clearSyncRetry, { flush: 'sync' })
   function updateSaveState() {
     saveState.value=localSaveFailed.value?'failed':syncing || localWrites.value[owner.value]>0?'saving':mode.value==='auth' && pendingCount.value?'pending':'saved'
   }
@@ -320,6 +336,7 @@ export function createSpellingApp() {
     if(resetting.value) return Promise.resolve()
     if(mode.value!=='auth') return persistLearning().then(()=>{})
     if(!authUser.value) return Promise.resolve()
+    if(syncRetryTimer !== undefined) return persistLearning().then(()=>{})
     const key=owner.value, data=store.value, token=api.getToken()
     const current=()=>owner.value===key && api.getToken()===token && store.value===data
     saveState.value='saving';syncError.value=''
@@ -363,8 +380,14 @@ export function createSpellingApp() {
       stats.value=s;backendWords.value=w;await refreshActivity()
       const remaining=learningBatch(data)
       if(current() && pendingCount.value && !remaining.attempts.length && !remaining.tests.length) syncError.value=locale.value==='es'?'Algunas respuestas antiguas no se pueden sincronizar. Permanecen en este dispositivo; el resto del progreso está guardado.':'Some older answers cannot sync. They remain on this device; other progress is saved.'
+      if(current()) clearSyncRetry()
       success=true
-    } catch {if(current()) saveState.value='pending'}
+    } catch(error) {
+      if(current()) {
+        saveState.value='pending'
+        if(error instanceof ApiError && error.retryAt) scheduleSyncRetry(error, syncLearning)
+      }
+    }
     })().finally(()=>{
       syncing=null
       updateSaveState()
@@ -373,7 +396,10 @@ export function createSpellingApp() {
     })
     return syncing
   }
-  const onOnline = () => { void syncLearning() }
+  const onOnline = () => {
+    if (mode.value === 'auth' && !learningKey.value) void refreshAuthData()
+    else void syncLearning()
+  }
   const onStorage = (event:StorageEvent) => {
     if(event.key===LS_FIRST_LESSON && event.newValue==='dismissed') guestFirstLessonDismissed.value=true
     if(event.key!=='st-learning') return
@@ -387,7 +413,11 @@ export function createSpellingApp() {
   }
   window.addEventListener('online', onOnline)
   window.addEventListener('storage', onStorage)
-  onUnmounted(() => {window.removeEventListener('online', onOnline);window.removeEventListener('storage',onStorage)})
+  onUnmounted(() => {
+    clearSyncRetry()
+    window.removeEventListener('online', onOnline)
+    window.removeEventListener('storage', onStorage)
+  })
   function recordAnswer(w:LearningWord,answer:string,exercise:Attempt['exercise'],assistance:Attempt['assistance'],session:string=sessionId.value):Attempt|null {
     if(resetting.value || mode.value==='auth' && (!authUser.value || !learningKey.value)) return null
     if(!validAnswer(answer)) {syncError.value=locale.value==='es'?'Usa entre 1 y 200 caracteres para tu respuesta.':'Use 1–200 characters for your answer.';return null}
@@ -690,7 +720,13 @@ export function createSpellingApp() {
   async function logout() {
     if (resetting.value) return
     const token=api.getToken()
-    try{ await api.logout() }catch{}
+    authForm.value.error=''
+    try { await api.logout() } catch(error) {
+      if(api.getToken()===token && error instanceof ApiError && error.retryAt) {
+        authForm.value.error=error.message
+        return
+      }
+    }
     if(api.getToken()!==token) return
     restoreGuest()
   }
@@ -752,7 +788,7 @@ export function createSpellingApp() {
     }
   }
   async function refreshAuthData() {
-    if (mode.value !== 'auth') return
+    if (mode.value !== 'auth' || syncRetryTimer !== undefined) return
     const token=api.getToken()
     try {
       if(!authUser.value || !learningKey.value) {
@@ -763,7 +799,7 @@ export function createSpellingApp() {
       const key=owner.value, data=store.value
       const current=()=>owner.value===key && api.getToken()===token && store.value===data && !resetting.value
       await syncLearning()
-      if(!current()) return
+      if(!current() || syncRetryTimer !== undefined) return
       const [w, s] = await Promise.all([api.getWords(), api.stats()])
       if(!current()) return
       backendWords.value = w
@@ -773,12 +809,15 @@ export function createSpellingApp() {
       idx.value = 0
       feedback.value='idle'
       input.value=''
-    } catch(e:any){
-      if(api.getToken()===token && e.message.includes('unauthorized')) void logout()
+    } catch(error) {
+      if(api.getToken()!==token || !(error instanceof ApiError)) return
+      if(error.status===401) void logout()
+      else if(error.retryAt) scheduleSyncRetry(error, refreshAuthData)
     }
   }
   function startSession(r:Session) {
     if(typeof r.learningKey!=='string' || !r.learningKey) throw new Error('Server upgrade required before signing in')
+    clearSyncRetry()
     api.setToken(r.token,r.username,r.learningKey);authUser.value=r.username;learningKey.value=r.learningKey;mode.value='auth'
     importGuest.value = false
     backendWords.value=[];stats.value=migrateStats({});serverDays.value=[];serverHourly.value=Array(24).fill(0)
@@ -803,7 +842,28 @@ export function createSpellingApp() {
       if(offerFirstLesson) newAccountOwner.value=owner.value
       if(shouldImport) {
         if(guest) {store.value.attempts=mergeAttempts(store.value.attempts,guest.attempts);store.value.pending=[...new Set([...store.value.pending,...guest.attempts.map(a=>a.id)])];const tests=guest.tests.map(t=>({...t,owner:r.username}));store.value.tests=[...store.value.tests,...tests];store.value.pendingTests.push(...tests.map(t=>t.id));await persistLearning()}
-        for(const w of guestWords) try{await api.addWord(w.word,w.locale,true,w.misspell)}catch(e:any){if(!e.message.includes('already exists'))authForm.value.error=e.message}
+        // Start syncing answers even if a large saved-word import needs to wait.
+        void syncLearning()
+        for(const w of guestWords) {
+          if(api.getToken()!==r.token) return
+          const add = () => api.addWord(w.word,w.locale,true,w.misspell)
+          try {
+            try { await add() } catch(error) {
+              if(!(error instanceof ApiError) || !error.retryAt) throw error
+              const delay = Math.max(0, error.retryAt - Date.now())
+              if(delay > 60_000) throw error
+              await new Promise(resolve=>window.setTimeout(resolve,delay))
+              if(api.getToken()!==r.token) return
+              await add()
+            }
+          } catch(error) {
+            if(api.getToken()!==r.token) return
+            if(!(error instanceof ApiError) || error.status!==409) {
+              authForm.value.error=error instanceof Error ? error.message : String(error)
+              if(error instanceof ApiError && error.retryAt) break
+            }
+          }
+        }
       } else for(const word of DEFAULT_WORDS) await api.addWord(word)
       await refreshAuthData(); await refreshBoard()
     } catch(e:any){ authForm.value.error=e.message } finally{ authLoading.value=false }
@@ -812,7 +872,6 @@ export function createSpellingApp() {
   onMounted(async () => {
     loadCurriculum()
     loadPacks()
-    refreshBoard()
     if(mode.value==='guest' && !store.value.generation) for(const old of testResults.value.filter(r=>r.owner==='guest')) {if(!old.id)old.id=crypto.randomUUID();if(!store.value.tests.some(r=>r.id===old.id))store.value.tests.push(old)}
     await persistLearning()
     if(mode.value==='auth') await refreshAuthData()

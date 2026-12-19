@@ -4,13 +4,23 @@ import { beforeEach, expect, mock, test } from "bun:test";
 const sql = mock(async (_query: TemplateStringsArray, ..._values: unknown[]) => [] as any[]);
 mock.module("./db.ts", () => ({
   sql,
-  getUserByToken: async (token: string) => token === "valid-token" ? { id: 42, username: "learner", learningKey:"11111111-1111-4111-8111-111111111111" } : null,
+  getUserByToken: async (token: string) => {
+    if (token === "valid-token" || token === "same-account-token") {
+      return { id: 42, username: "learner", learningKey:"11111111-1111-4111-8111-111111111111" };
+    }
+    return token === "other-account-token" ? { id: 43, username: "other", learningKey:"22222222-2222-4222-8222-222222222222" } : null;
+  },
   num: (value: unknown) => value == null ? 0 : Number(value),
   isUniqueViolation: () => false,
 }));
-const { handleRequest } = await import("./app.ts");
+const { createRequestHandler } = await import("./app.ts");
+const { capInFlight } = await import("./http.ts");
+let handleRequest = createRequestHandler();
 
-beforeEach(() => sql.mockClear());
+beforeEach(() => {
+  sql.mockClear();
+  handleRequest = createRequestHandler();
+});
 
 function request(path: string, method = "GET", token = "", data?: unknown) {
   return handleRequest(new Request(`http://localhost${path}`, {
@@ -35,6 +45,59 @@ test("health, preflight, packs and missing content remain public", async () => {
   expect((await request("/api/audio/en/beautiful")).status).toBe(404);
   expect((await request("/missing")).status).toBe(404);
   expect(sql).not.toHaveBeenCalled();
+});
+
+test("auth throttling returns retry information before touching the database", async () => {
+  for (let i = 0; i < 10; i++) expect((await request("/api/auth/login", "POST", "", {})).status).toBe(400);
+  const limited = await request("/api/auth/login", "POST", "", { username: "learner", password: "example" });
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("Retry-After")).toBe("12");
+  expect(limited.headers.get("Access-Control-Expose-Headers")).toContain("Retry-After");
+  expect(limited.headers.get("Cache-Control")).toBe("no-store");
+  expect(sql).not.toHaveBeenCalled();
+  expect((await request("/health")).status).toBe(200);
+  expect((await request("/api/auth/login", "OPTIONS")).status).toBe(204);
+});
+
+test("small routes reject oversized bodies without a length header before querying the database", async () => {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(10 * 1024));
+      controller.enqueue(new Uint8Array(10 * 1024));
+      controller.close();
+    },
+  });
+  const req = new Request("http://localhost/api/auth/register", { method: "POST", body: stream });
+  expect((await handleRequest(req)).status).toBe(413);
+  expect(sql).not.toHaveBeenCalled();
+});
+
+test("large learning uploads use the same token budget across account sessions", async () => {
+  const batch = { attempts: Array(500).fill(null), tests: [] };
+  for (let i = 0; i < 3; i++) {
+    expect((await request("/api/learning", "POST", "valid-token", batch)).status).toBe(400);
+  }
+  expect((await request("/api/learning", "POST", "same-account-token", batch)).status).toBe(429);
+  expect((await request("/api/learning", "POST", "other-account-token", batch)).status).toBe(400);
+  expect(sql).not.toHaveBeenCalled();
+});
+
+test("capacity rejects excess work immediately and releases a slot after failure", async () => {
+  const capped = capInFlight(1);
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const running = capped(async () => {
+    await hold;
+    throw new Error("failed work");
+  });
+  const next = mock(async () => new Response(null));
+  const busy = await capped(next);
+  expect(busy.status).toBe(503);
+  expect(busy.headers.get("Retry-After")).toBe("2");
+  expect(next).not.toHaveBeenCalled();
+  release();
+  await expect(running).rejects.toThrow("failed work");
+  expect((await capped(next)).status).toBe(200);
 });
 
 test("every protected route rejects missing or invalid credentials before querying data", async () => {
