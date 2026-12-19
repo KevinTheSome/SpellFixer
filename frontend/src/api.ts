@@ -62,7 +62,6 @@ export const api = {
   getPacks: ()=> req<PackMeta[]>("/api/packs"),
   curriculum: ()=>req<Curriculum>('/api/curriculum'),
   getPack: (locale:string, name:string)=> req<PackEntry[]>(`/api/packs/${encodeURIComponent(locale)}/${encodeURIComponent(name)}`),
-  audioUrl: (locale:string, word:string)=> `${BASE}/api/audio/${encodeURIComponent(locale)}/${encodeURIComponent(word.trim().toLowerCase())}`,
    setToken(t:string,username='',learningKey=''){
      const previous=session.token,next={token:t,username,learningKey};
      if(t || storedSession().token===previous) localStorage.setItem('st-session',JSON.stringify(next));

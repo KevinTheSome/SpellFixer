@@ -1,6 +1,7 @@
 import {test,expect,type BrowserContext,type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import type {Attempt,SavedTest} from '../../frontend/src/learning';
+import { mockDeviceSpeech, waitForSpeech } from './speech-fixture';
 
 test.use({storageState:{cookies:[],origins:[{origin:'http://localhost:5173',localStorage:[{name:'st-drill',value:'correct'}]}]}});
 const curriculum=JSON.parse(readFileSync(new URL('../../backend/content/en/practice.json',import.meta.url),'utf8'));
@@ -19,7 +20,6 @@ async function server(context:BrowserContext) {
     if(path==='/api/curriculum') return reply(curriculum);
     if(path==='/api/packs') return reply([{id:'en/starter',locale:'en',name:'starter',count:2,minDifficulty:1,maxDifficulty:1}]);
     if(path==='/api/packs/en/starter') return reply(['friend','because'].map(word=>({word,locale:'en',difficulty:1})));
-    if(path.startsWith('/api/audio/')) return reply({error:'no audio'},404);
     if(path==='/api/leaderboard') return reply([]);
     if(path==='/api/auth/login' || path==='/api/auth/register') return reply({token:state.token,username:state.username,learningKey:state.learningKey});
     if(req.headers().authorization!==`Bearer ${state.token}`) return reply({error:'unauthorized'},401);
@@ -128,11 +128,12 @@ test('applying a pack from the new spelling home grades the word that was spoken
     localStorage.removeItem('st-drill');
     Math.random=()=>0.75;
   });
+  await mockDeviceSpeech(page);
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'Spell words you already know'})).toBeVisible();
-  const audio=page.waitForRequest(r=>r.url().includes('/api/audio/'));
+  const audio=waitForSpeech(page);
   await page.getByRole('button',{name:'Use pack',exact:true}).click();
-  const word=decodeURIComponent((await audio).url().split('/').at(-1)!);
+  const {word}=await audio;
   expect(word).toBe('because');
   await answer(page,word);
   await expect(page.locator('.ok')).toBeVisible();

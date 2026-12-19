@@ -1,11 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
+import { mockDeviceSpeech, waitForSpeech } from './speech-fixture';
 
 // Drill loop against the docker stack (backend :3000, frontend :5173).
 // Seeds guest localStorage with known words, then discovers the current
-// (hidden) word from the /api/audio/ request the Listen button fires.
+// (hidden) word from the test device voice.
 const WORDS = ['apple', 'bridge', 'cactus', 'dolphin', 'engine'];
 
 async function seedAndGoto(page: Page, words: string[] = WORDS, drill = 'seq') {
+  await mockDeviceSpeech(page);
   await page.addInitScript(
     ({ words, drill }) => {
       localStorage.setItem('st-words', JSON.stringify(words));
@@ -18,19 +20,9 @@ async function seedAndGoto(page: Page, words: string[] = WORDS, drill = 'seq') {
   await expect(page.locator('button.speak')).toBeVisible();
 }
 
-// Clicks action (Listen / Next) and returns the word its audio request asked for.
-// accept filters requests: <audio> can re-request the same file (range
-// follow-up), so when advancing we wait for the new word, not a stale repeat.
 async function spokenWord(page: Page, action: () => Promise<void>, accept?: (w: string) => boolean): Promise<string> {
-  const wordOf = (url: string) => decodeURIComponent(url.split('/api/audio/')[1].split('/')[1]);
-  const [req] = await Promise.all([
-    page.waitForRequest(
-      (r) => r.url().includes('/api/audio/') && (accept ? accept(wordOf(r.url())) : true),
-      { timeout: 10000 },
-    ),
-    action(),
-  ]);
-  return wordOf(req.url());
+  const [spoken] = await Promise.all([waitForSpeech(page, ({ word }) => !accept || accept(word)), action()]);
+  return spoken.word;
 }
 
 async function answer(page: Page, word: string) {

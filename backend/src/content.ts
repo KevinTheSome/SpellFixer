@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync, existsSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { audioFileFor } from "./audio.ts";
-import { json, corsHeaders } from "./http.ts";
+import { json } from "./http.ts";
 import { loadCurriculum } from "./curriculum.ts";
 
 const CONTENT_DIR = process.env.CONTENT_DIR || join(dirname(fileURLToPath(import.meta.url)), "../content");
@@ -49,7 +48,7 @@ export function loadPack(locale: string, name: string): PackEntry[] | null {
 
 export function handleContent(req: Request, url: URL) {
   const path = url.pathname;
-  // Word packs and audio are public so guest practice works without an account.
+  // Word packs are public so guest practice works without an account.
   if (path === "/api/curriculum" && req.method === "GET") return json(loadCurriculum());
   if (path === "/api/packs" && req.method === "GET") return json(listPacks());
   const packMatch = path.match(/^\/api\/packs\/([^/]+)\/([^/]+)$/);
@@ -57,12 +56,5 @@ export function handleContent(req: Request, url: URL) {
     const pack = loadPack(decodeURIComponent(packMatch[1]), decodeURIComponent(packMatch[2]));
     if (!pack) return json({ error: "pack not found" }, 404);
     return json(pack);
-  }
-  const audioMatch = path.match(/^\/api\/audio\/([^/]+)\/([^/]+)$/);
-  if (audioMatch && req.method === "GET") {
-    const file = audioFileFor(CONTENT_DIR, decodeURIComponent(audioMatch[1]), decodeURIComponent(audioMatch[2]));
-    if (!file || !existsSync(file)) return json({ error: "no audio for word" }, 404);
-    return new Response(Bun.file(file), { status: 200, headers: {
-      "Content-Type": "audio/mpeg", "Cache-Control": "public, max-age=31536000, immutable", ...corsHeaders() } });
   }
 }

@@ -33,6 +33,7 @@ services:
       context: ./frontend
       args:
         - VITE_API_URL=http://localhost:3000
+        - SPELLFIXER_SANO_TTS=${SPELLFIXER_SANO_TTS:-0}
     ports:
       - "5173:80"
     depends_on:

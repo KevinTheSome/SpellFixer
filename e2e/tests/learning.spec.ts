@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { mockDeviceSpeech, waitForSpeech } from './speech-fixture';
 
 async function answer(page:Page, text:string) {
   await page.locator('input.spell').fill(text);
@@ -36,10 +37,11 @@ test('guest retries stay hidden, assistance is retained, reviews survive reload 
 });
 
 test('packs do not replace saved words and language follows audio for guests and accounts',async({page})=>{
+  await mockDeviceSpeech(page);
   await page.goto('/');
   const german=page.locator('.pack-row').filter({hasText:'German'}).filter({hasText:'starter'});
-  const [audio]=await Promise.all([page.waitForRequest(r=>r.url().includes('/api/audio/de/')),german.getByRole('button',{name:'Use pack',exact:true}).click()]);
-  expect(audio.url()).toContain('/api/audio/de/');
+  const [audio]=await Promise.all([waitForSpeech(page),german.getByRole('button',{name:'Use pack',exact:true}).click()]);
+  expect(audio.locale).toBe('de');
   await page.getByRole('button',{name:/manage word list/}).click();
   await expect(page.locator('.chips').first().locator('.chip')).toHaveCount(10);
   const user=`learning_${crypto.randomUUID().slice(0,8)}`;
@@ -50,14 +52,16 @@ test('packs do not replace saved words and language follows audio for guests and
   await page.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await expect(page.locator('.chips').first().locator('.chip')).toHaveCount(10);
   const spanish=page.locator('.pack-row').filter({hasText:'Spanish'}).filter({hasText:'starter'});
-  const [spanishAudio]=await Promise.all([page.waitForRequest(r=>r.url().includes('/api/audio/es/')),spanish.getByRole('button',{name:'Use pack',exact:true}).click()]);
-  const target=decodeURIComponent(spanishAudio.url().split('/api/audio/es/')[1]);
+  const [spanishAudio]=await Promise.all([waitForSpeech(page),spanish.getByRole('button',{name:'Use pack',exact:true}).click()]);
+  expect(spanishAudio.locale).toBe('es');
+  const target=spanishAudio.word;
   await answer(page,target);
   await expect(page.locator('header .stats')).toContainText('1/1');
   await expect(page.locator('.save-status')).toContainText('Progress saved');
   await expect(page.locator('.chips').first().locator('.chip')).toHaveCount(10);
   await page.reload();
-  await Promise.all([page.waitForRequest(r=>r.url().includes('/api/audio/es/')),page.getByRole('button',{name:'Speak word',exact:true}).click()]);
+  const [replay]=await Promise.all([waitForSpeech(page),page.getByRole('button',{name:'Speak word',exact:true}).click()]);
+  expect(replay.locale).toBe('es');
 });
 
 test('guest import, failed-save retry, idempotent sync and cross-device test history',async({page,browser,request})=>{

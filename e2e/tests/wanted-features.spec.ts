@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Attempt } from '../../frontend/src/learning';
+import { mockDeviceSpeech, waitForSpeech } from './speech-fixture';
 
 test('every page shares the same responsive shell and card styling',async({page})=>{
   await page.goto('/');
@@ -187,6 +188,7 @@ test('personal words stay local for guests, sync for accounts, remain private an
 
   const context=await browser.newContext();
   const second=await context.newPage();
+  await mockDeviceSpeech(second);
   await second.goto('/');
   await second.getByRole('button',{name:'Account',exact:true}).click();
   await second.getByPlaceholder('username',{exact:true}).fill(username);
@@ -196,7 +198,7 @@ test('personal words stay local for guests, sync for accounts, remain private an
   await second.getByRole('dialog',{name:'Account'}).getByRole('button',{name:'Close'}).click();
   await second.getByRole('button',{name:'My words',exact:true}).click();
   await expect(second.locator('.word-manager .chips')).toContainText('sternenlicht');
-  const audio=second.waitForRequest(r=>r.url().includes('/api/audio/de/sternenlicht'));
+  const audio=waitForSpeech(second, spoken=>spoken.locale==='de' && spoken.word==='sternenlicht');
   await second.getByRole('button',{name:'Practice these words',exact:true}).click();
   await second.getByRole('button',{name:'Speak word',exact:true}).click();
   await audio;

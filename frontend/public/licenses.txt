@@ -22,3 +22,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Optional sanoTTS assets (only when enabled for this build)
+--------------------------------------------------------
+sanotts-web 0.4.0, Ampixa Labs and upstream contributors:
+  GPL-3.0-or-later (npm metadata), including GPL Piper/eSpeak NG components.
+  https://www.npmjs.com/package/sanotts-web/v/0.4.0
+  https://github.com/Ampixa/sanoTTS/tree/623627d0c99db8b8ecdaa3ba552830a1e138942d
+  Included license text in enabled builds: /speech/GPL-3.0.txt
+Models: hfc-nano, german-nano (Thorsten), spanish-nano (DaveFX):
+  https://huggingface.co/ampixa/sanoTTS/tree/31d020e2232c142360cfd30ee3cf52b1e045ec81/web/voices
+  Upstream model cards: /speech/voice-en.txt, /speech/voice-de.txt, /speech/voice-es.txt

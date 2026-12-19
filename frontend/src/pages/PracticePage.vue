@@ -13,7 +13,7 @@ const {
   showList, savedWords, activePackId, packsLoading, packsError, packs, diffLabel, usePack, packApplying,
   curriculum, curriculumLoading, curriculumError, loadCurriculum, currentExercise, spellingExplanation,
   writingPractice, lessonSkill, finishTeaching, practiceSkill, practiceMisspells, authUser, view,
-  showFirstLessonInvite, firstLessonRequested, firstLessonReady, firstLessonCount, startFirstLesson, skipFirstLesson,
+  showFirstLessonInvite, firstLessonRequested, firstLessonReady, firstLessonCount, startFirstLesson, skipFirstLesson, speechError,
   spellingLocale, openWordSpelling, openGrammar, startWordSpelling, canStartWordSpelling, currentRecall, studying, finishWordStudy,
 } = useSpellingApp()
 const practiceMain=ref<HTMLElement|null>(null)
@@ -207,6 +207,7 @@ async function seeFirstLessonProgress() {
           <p v-if="currentRecall" :lang="spellingLocale">{{ currentRecall.explanation }}</p>
           <p v-if="currentRecall?.comparison" :lang="spellingLocale">{{ currentRecall.comparison }}</p>
           <button class="small secondary" @click="() => speak()">{{ t('listen') }}</button>
+          <p v-if="speechError" role="status">{{ t(speechError) }}</p>
           <button class="cta" @click="finishWordStudy">{{ t('hideAndContinue') }}</button>
         </section>
         <template v-else>
@@ -221,7 +222,9 @@ async function seeFirstLessonProgress() {
             <p id="recall-prompt" class="sentence-prompt" :lang="spellingLocale">{{ currentRecall.prompt }}</p>
           </div>
           <p v-else-if="lesson?.kind==='spelling'" id="recall-prompt" class="muted">{{ t('personalWordPrompt') }}</p>
-          <button v-if="!currentExercise" class="speak" @click="() => speak()" :aria-label="lesson?.kind==='spelling' ? t('listen') : 'Speak word'"><span class="speak-icon">🔊</span> {{ t('listen') }}</button>
+           <button v-if="!currentExercise" class="speak" @click="() => speak()" :aria-label="lesson?.kind==='spelling' ? t('listen') : 'Speak word'"><span class="speak-icon">🔊</span> {{ t('listen') }}</button>
+           <p v-if="!currentExercise && speechError" role="status">{{ t(speechError) }}</p>
+           <button v-if="!currentExercise && lesson?.kind!=='spelling' && speechError==='speechUnavailable' && feedback==='idle'" type="button" class="small secondary" @click="continueWord">{{ t('skipWord') }}</button>
           <div v-if="lesson?.kind==='spelling' && feedback==='idle'" class="lesson-actions">
             <button v-if="!currentRecall?.check" class="small secondary" @click="studying=true">{{ t('studySpelling') }}</button>
             <button class="link" @click="continueWord">{{ t('skipWord') }}</button>

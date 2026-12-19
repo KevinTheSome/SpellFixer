@@ -56,7 +56,7 @@ export function useSelfTest({ contentLocale, mode, authUser, packs, packEntries,
       testWords.value = shuffled(entries)
       testAnswers.value=[]; testLocale.value=selectedLocale; testLevel.value=selectedLevel
       testIndex.value = 0; testCorrect.value = 0; testInput.value = ''; testFeedback.value = 'idle'
-      if (testCurrent.value) speak(false, testCurrent.value.word, testCurrent.value.locale)
+      if (testCurrent.value) speak(true, testCurrent.value.word, testCurrent.value.locale)
     } finally { if(testSession.value===session) testLoading.value = false }
   }
 
@@ -80,7 +80,7 @@ export function useSelfTest({ contentLocale, mode, authUser, packs, packEntries,
       void persistLearning().then(()=>{if(mode.value==='auth') return syncLearning()})
     } else {
       testInput.value = ''; testFeedback.value = 'idle'
-      speak(false, testCurrent.value.word, testCurrent.value.locale)
+      speak(true, testCurrent.value.word, testCurrent.value.locale)
     }
   }
 

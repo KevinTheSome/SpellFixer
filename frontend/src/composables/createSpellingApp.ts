@@ -104,7 +104,7 @@ export function createSpellingApp() {
     return activeWords.value ?? savedWords.value
   })
   const displayWords = computed(() => practiceWords.value.map(w=>w.word))
-  const idx = ref(Math.floor(Math.random() * displayWords.value.length))
+  const idx = ref(0)
   const input = ref('')
   const feedback = ref<'idle'|'correct'|'wrong'>('idle')
   const newWord = ref('')
@@ -169,7 +169,7 @@ export function createSpellingApp() {
       activeWords.value = entries
       covered.value=false; retrying.value=false
       idx.value = Math.floor(Math.random() * list.length); input.value = ''; feedback.value = 'idle'; hintShown.value = false
-      speak()
+      speak(true)
     } finally { packApplying.value = '' }
   }
 
@@ -177,7 +177,9 @@ export function createSpellingApp() {
   const current = computed(() => displayWords.value[idx.value] ?? '')
   const currentWord = computed<LearningWord>(()=>practiceWords.value[idx.value] ?? {word:'',locale:contentLocale.value})
   const accuracy = computed(() => stats.value.total ? Math.round(stats.value.correct / stats.value.total * 100) : 0)
-  const { speak } = useAudio(current, currentWord)
+  const speech = useAudio(current, currentWord)
+  const { speak, stopSpeech, speechError } = speech
+  watch([view, current, () => currentWord.value.locale], stopSpeech, { flush: 'sync' })
 
   function getWStat(word:string,lang=contentLocale.value): WStat {
     if(mode.value==='auth'){
@@ -401,6 +403,7 @@ export function createSpellingApp() {
   const statistics = useStatistics({ mode, owner, store, stats, view, dayStats, hourStats, attempts, reviewRows, savedWords, wordMeta, curriculum, t, langName })
   const { serverDays, serverHourly, refreshActivity, refreshHourly, refreshBoard } = statistics
   const selfTest = useSelfTest({ contentLocale, mode, authUser, packs, packEntries, store, resetting, recordAnswer, persistLearning, syncLearning, speak })
+  watch(selfTest.testCurrent, stopSpeech, { flush: 'sync' })
   const { testResults, testOwner, resetSelfTest } = selfTest
 
   const guestHasPractised=computed(()=>{
@@ -488,7 +491,7 @@ export function createSpellingApp() {
     lesson.value={kind,first,items,position:0,session:crypto.randomUUID(),complete:false,focus,teaching:kind!=='spelling' && !!items[0]?.skill,taught:[]}
     studying.value=false
     view.value='practice';idx.value=0;input.value='';feedback.value='idle';hintShown.value=false;retrying.value=!!(items[0] as {retry?:boolean})?.retry;covered.value=false;reviewQueue.value=[]
-    if(kind!=='spelling' && !currentExercise.value) speak()
+    if(kind!=='spelling' && !currentExercise.value) speak(true)
   }
   function openWordSpelling() {
     manualPractice()
@@ -553,8 +556,8 @@ export function createSpellingApp() {
     idx.value=0;input.value='';feedback.value='idle';hintShown.value=false;covered.value=false;retrying.value=!!l.items[l.position].retry
     l.teaching=l.kind!=='spelling' && !!l.items[l.position].skill && !l.taught.includes(l.items[l.position].skill!)
   }
-  function retryWord() {retrying.value=true;covered.value=true;input.value='';feedback.value='idle';hintShown.value=false;if(lesson.value?.kind!=='spelling' && !currentExercise.value)speak()}
-  function continueWord() {pickNext();if(lesson.value?.kind!=='spelling' && !lesson.value?.complete && !currentExercise.value)speak()}
+  function retryWord() {retrying.value=true;covered.value=true;input.value='';feedback.value='idle';hintShown.value=false;if(lesson.value?.kind!=='spelling' && !currentExercise.value)speak(true)}
+  function continueWord() {pickNext();if(lesson.value?.kind!=='spelling' && !lesson.value?.complete && !currentExercise.value)speak(true)}
   function practiceTestMistakes(result:SavedTest) {
     const missed=result.answers?.filter(a=>!a.correct)??[]
     manualPractice()
@@ -813,10 +816,6 @@ export function createSpellingApp() {
     if(mode.value==='guest' && !store.value.generation) for(const old of testResults.value.filter(r=>r.owner==='guest')) {if(!old.id)old.id=crypto.randomUUID();if(!store.value.tests.some(r=>r.id===old.id))store.value.tests.push(old)}
     await persistLearning()
     if(mode.value==='auth') await refreshAuthData()
-    if (displayWords.value.length && drill.value!=='correct'){
-      idx.value = 0
-      setTimeout(() => speak(true), 600) // no gesture yet: mp3 only, no voice fallback
-    }
   })
   return {
     ...i18n, ...appearance, ...statistics, ...selfTest, resetAll,
@@ -828,7 +827,7 @@ export function createSpellingApp() {
     spellingLocale, openWordSpelling, openGrammar, startWordSpelling, canStartWordSpelling, currentRecall, studying, finishWordStudy,
     canOpenFirstLesson, showFirstLessonInvite, firstLessonRequested, firstLessonReady, firstLessonCount, openFirstLesson, startFirstLesson, skipFirstLesson,
     lesson, dueCount, displayWords, startLesson, manualPractice, practiceMisspells, lessonFirsts, lessonAnswers, lessonNeedsReview,
-    lessonDelayed, lessonTransfer, nextReview, drill, weakUnlocked, seenCount, speak, hintText, hintShown,
+    lessonDelayed, lessonTransfer, nextReview, drill, weakUnlocked, seenCount, speak, speech, speechError, hintText, hintShown,
     current, covered, retrying, input, feedback, onSubmit, continueWord, submitted, correctionSpans, practiceFocus, practiceTestMistakes, store,
   }
 }

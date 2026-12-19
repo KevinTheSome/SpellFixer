@@ -1,6 +1,7 @@
 import {test,expect,type Page,type Route} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {isCorrect,spellingKey,type Attempt,type Curriculum,type SavedTest} from '../../frontend/src/learning';
+import { collectSpeech, mockDeviceSpeech } from './speech-fixture';
 
 const curriculum=JSON.parse(readFileSync(new URL('../../backend/content/en/practice.json',import.meta.url),'utf8')) as Curriculum;
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type,Authorization','Access-Control-Allow-Methods':'GET,POST,DELETE,OPTIONS'};
@@ -84,8 +85,8 @@ test('Tricky words saves the chosen correction and drills only marked words afte
 });
 
 test('saved sentence practice has typed correction, explanations, assisted retries and a mistake notebook',async({page})=>{
-  const audio:string[]=[];
-  page.on('request',r=>{if(r.url().includes('/api/audio/')) audio.push(r.url())});
+  await mockDeviceSpeech(page);
+  const audio=collectSpeech(page);
   await page.goto('/');
   await expect(page.getByRole('combobox',{name:'Practice mode'})).toHaveValue('correct');
   await expect(page.locator('#exercise-prompt')).toContainText('becaus');
@@ -108,8 +109,8 @@ test('saved sentence practice has typed correction, explanations, assisted retri
 });
 
 test('daily lessons teach before practice, mix skills and keep all eight main questions plus two delayed retries',async({page})=>{
-  const audio:string[]=[];
-  page.on('request',r=>{if(r.url().includes('/api/audio/'))audio.push(r.url())});
+  await mockDeviceSpeech(page);
+  const audio=collectSpeech(page);
   await page.goto('/');
   await expect(page.locator('#exercise-prompt')).toBeVisible();
   await page.getByRole('button',{name:'Start daily lesson',exact:true}).click();

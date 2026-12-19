@@ -1,20 +1,20 @@
 import { test, expect, type Page } from '@playwright/test';
+import { mockDeviceSpeech, waitForSpeech } from './speech-fixture';
 
-const wordFrom = (url: string) => decodeURIComponent(url.split('/api/audio/')[1].split('/')[1]);
+test.beforeEach(async ({ page }) => {
+  await mockDeviceSpeech(page);
+  await page.goto('/');
+});
 
 async function nextSpokenWord(page: Page, action: () => Promise<void>, used: string[] = []) {
-  const [request] = await Promise.all([
-    page.waitForRequest(r => r.url().includes('/api/audio/') && !used.includes(wordFrom(r.url()))),
+  const [spoken] = await Promise.all([
+    waitForSpeech(page, ({ word }) => !used.includes(word)),
     action(),
   ]);
-  return wordFrom(request.url());
+  return spoken.word;
 }
 
 test('self test mixes difficulty, scores answers, and keeps history', async ({ page }) => {
-  await Promise.all([
-    page.waitForRequest(r => r.url().includes('/api/audio/')),
-    page.goto('/'),
-  ]);
   await page.getByRole('button', { name: 'Test', exact: true }).click();
   await page.getByRole('button', { name: 'Intermediate', exact: true }).click();
 
@@ -47,10 +47,6 @@ test('self test mixes difficulty, scores answers, and keeps history', async ({ p
 });
 
 test('self test supports every pack language', async ({ page }) => {
-  await Promise.all([
-    page.waitForRequest(r => r.url().includes('/api/audio/')),
-    page.goto('/'),
-  ]);
   const packs = await (await page.request.get('http://localhost:3000/api/packs')).json();
   const names = new Intl.DisplayNames(['en'], { type: 'language' });
 
@@ -60,9 +56,9 @@ test('self test supports every pack language', async ({ page }) => {
   }
 
   await page.getByRole('button', { name: 'Spanish', exact: true }).click();
-  const [request] = await Promise.all([
-    page.waitForRequest(r => r.url().includes('/api/audio/es/')),
+  const [spoken] = await Promise.all([
+    waitForSpeech(page),
     page.getByRole('button', { name: 'Start test' }).click(),
   ]);
-  expect(request.url()).toContain('/api/audio/es/');
+  expect(spoken.locale).toBe('es');
 });

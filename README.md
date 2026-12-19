@@ -53,7 +53,7 @@ third-party assets and trademarks keep their own terms:
 | `web-push` 3.6.7 | MPL-2.0 |
 | `nspell`, `vue`, `vite`, Vue tooling, and direct `@types/*` packages | MIT |
 | `typescript`, `@playwright/test` | Apache-2.0 |
-| Optional, unpinned `edge-tts` maintainer tool | Current upstream metadata: LGPL-3.0-only AND MIT |
+| Optional `sanotts-web` 0.4.0, Piper/eSpeak NG runtime, and sanoTTS nano models | GPL terms; see [optional speech assets](#enable-sanotts) |
 
 The installed transitive packages checked also use MIT, ISC, BSD, Apache-2.0
 or MPL-2.0. The dictionary files are installed separately on the server and
@@ -61,8 +61,7 @@ are absent from the source checkout and browser build. If you distribute a
 backend image containing those packages, retain their notices and satisfy the
 applicable GPL and MPL license and source-availability obligations, along with
 those of the base image. The MIT grant only covers the original project
-material. Review the terms of any generated voice recordings before
-redistributing them.
+material.
 
 ## Word spelling
 
@@ -116,10 +115,8 @@ applies additive schema changes. Free-form writing grading and diagnostic placem
 
 | Path | What |
 | --- | --- |
-| `backend/` | Bun + Postgres API. Serves packs, audio, auth, words, attempts, stats |
+| `backend/` | Bun + Postgres API. Serves packs, auth, words, attempts, stats |
 | `backend/content/<locale>/packs/*.json` | Word packs (the actual curriculum) |
-| `backend/content/<locale>/audio/*.mp3` | One static audio file per word |
-| `backend/scripts/tts-backfill.py` | Generates missing audio files via edge-tts |
 | `frontend/` | Vue 3 + TypeScript + Vite SPA |
 | `e2e/` | Playwright tests, run against the docker stack |
 | `docker-compose.yml` | Postgres (:5432) + backend (:3000) + frontend (:5173) |
@@ -129,7 +126,7 @@ applies additive schema changes. Free-form writing grading and diagnostic placem
 - `frontend/src/App.vue` is the shared shell; `pages/` contains Practice, My words, Test, Statistics and Settings.
 - `frontend/src/components/` holds the header/account menu and reusable word manager. Shared styles live in `styles/app.css`.
 - `frontend/src/composables/` separates theme, audio, self-test and statistics logic. `createSpellingApp.ts` coordinates practice, accounts and learning sync; `appContext.ts` shares that single instance so navigating does not reset progress. Translations live in `i18n.ts`.
-- `backend/src/index.ts` starts Bun; `app.ts` dispatches requests and guards protected routes. `routes/` contains auth, account deletion, learning, words and statistics; `content.ts` serves packs/audio and `http.ts` holds request/response helpers.
+- `backend/src/index.ts` starts Bun; `app.ts` dispatches requests and guards protected routes. `routes/` contains auth, account deletion, learning, words and statistics; `content.ts` serves packs and curriculum and `http.ts` holds request/response helpers.
 
 ## Run locally (no docker)
 
@@ -153,7 +150,7 @@ npm install
 npm run dev             # vite dev server (proxies to VITE_API_URL or localhost:3000)
 ```
 
-Open the vite URL. Guest mode works without the backend except packs/audio,
+Open the vite URL. Guest mode works without the backend except packs and curriculum,
 which are fetched from `VITE_API_URL` (default `http://localhost:3000`).
 
 ## Run with docker
@@ -168,11 +165,51 @@ docker compose up --build
 Notes:
 
 - The backend image bakes in `backend/content` (`COPY content`), so after
-  changing packs or audio you must rebuild (`up --build`), not just restart.
+  changing packs you must rebuild (`up --build`), not just restart.
 - `VITE_API_URL` is baked into the frontend at build time (compose sets it to
   `http://localhost:3000`).
 - The Postgres data lives on the `pgdata` volume and survives rebuilds.
   `docker compose down -v` deletes it by design.
+
+### Enable sanoTTS
+
+SpellFixer can synthesize English, German and Spanish on the learner’s device.
+The first voice needs about **12.3 MB** of runtime and model data; additional
+languages add about **214 KB** each when the runtime is already installed. No
+voice is downloaded until the learner accepts. Settings can test, update or
+remove voices. Installed voices work offline while the app is available on
+the device. During setup, on unsupported devices and on synthesis failure,
+SpellFixer tries a language-matched built-in browser voice.
+
+For private testing or after clearing the distribution requirements below:
+
+```sh
+SPELLFIXER_SANO_TTS=1 docker compose up --build
+```
+
+For a static build, set `SPELLFIXER_SANO_TTS=1` when running `bun run build`
+in `frontend/`. For local development, run
+`SPELLFIXER_SANO_TTS=1 bun run prepare:speech` once before starting the dev server.
+The build retrieves pinned assets from npm and Hugging Face and verifies them.
+Publish the entire `dist/` output, including `/speech/`, over HTTPS
+(localhost is supported for development). Serve `.wasm` as
+`application/wasm`, JavaScript as JavaScript, and missing speech assets as 404.
+For deployments with a Content Security Policy, allow same-origin fetches,
+`blob:` in `worker-src` for the verified offline worker, and `'wasm-unsafe-eval'`
+in `script-src`. Browsers can drop cached assets under storage pressure; users
+can reinstall them in Settings.
+
+**Distribution gate:** `SPELLFIXER_SANO_TTS` is off by default. Before enabling
+it on a public site or distributing an enabled image, verify redistribution
+terms for the exact voices, determine the obligations for the combined
+frontend, and publish the required notices and complete corresponding source
+for what you ship (including the phonemizer, build scripts and any modifications),
+or obtain applicable alternative terms. See [the bundled notices](frontend/public/licenses.txt)
+for pinned upstream references. The default build uses built-in device speech.
+
+The legacy word-by-word audio endpoint and recording generator are retired.
+Old local `backend/content/<locale>/audio/` folders can be deleted; Docker
+excludes them automatically.
 
 ## Host on Render and install on Android
 
@@ -226,7 +263,8 @@ bun test
 bunx tsc --noEmit
 ```
 
-End-to-end (needs the docker stack up on :3000/:5173):
+End-to-end (needs an isolated Docker stack built with `SPELLFIXER_SANO_TTS=1`
+on :3000/:5173):
 
 ```sh
 cd e2e
@@ -242,7 +280,7 @@ What’s covered:
 | `tests/drill.spec.ts` | Word drill works (Listen → type → score); sequential mode advances in list order; random mode advances to a different listed word; stats record correct + wrong attempts (header counts, accuracy, per-word details) |
 | `tests/spelling.spec.ts` | Backend health, guest drill feedback, register/login/logout, word list management |
 | `tests/features.spec.ts` | Drill-mode picker + weakest-mode lock, hint skips scoring, stats grouped by language/difficulty, pack API serves hints |
-| `tests/audio.spec.ts` | `/api/audio` serves mp3 (incl. case-insensitive), 404 falls back to browser voice, Listen button actually plays backend audio |
+| `tests/audio.spec.ts` | Legacy endpoint removed, first-download consent, device voice fallback, integrity failure/retry, and real three-language offline playback |
 | `tests/wanted-features.spec.ts` | Dark themes, full-width responsive statistics, shared date filters, personal-word persistence and account isolation |
 | `tests/regressions.spec.ts` | Mocked-API checks for safe resets, tab isolation, login recovery, sync limits, weakest mode, test loading and DST |
 | `tests/api-regressions.spec.ts` | Password/logout handling, retired score writer, event ordering, concurrent reset/sync and calendar-day streaks |
@@ -254,11 +292,8 @@ What’s covered:
 Existing browser drill tests explicitly start with a saved mode;
 word-spelling tests use a fresh profile to verify the new default.
 
-`drill.spec.ts` seeds guest `localStorage` with a known word list and tracks the
-hidden current word via the `/api/audio/` request the Listen/Next buttons fire
-(the word itself is never shown on screen — that’s the point of the exercise).
-When waiting for the *next* word it filters out stale `<audio>` range
-re-requests of the previous file, which otherwise makes the test flaky.
+The drill and self-test suites use a test-only device voice to observe the
+hidden word without relying on network requests or installed OS voices.
 
 ## Language packs
 
@@ -285,21 +320,6 @@ Entry schema (`difficulty` 1–5, rest optional except `word`/`locale`):
 Conventions: entries are sorted by (difficulty, word length, alphabet) so each
 pack ramps up; a pack’s words must stay inside its star band. Adding a pack is
 just adding a file — the backend discovers it on `/api/packs` automatically.
-
-## Scripts
-
-`backend/scripts/tts-backfill.py` — generates every missing
-`content/<locale>/audio/<word>.mp3` with edge-tts (skips existing files):
-
-```sh
-cd backend
-pip install edge-tts
-python3 scripts/tts-backfill.py            # add --force to regenerate all
-```
-
-Voices default to `en-US-AvaNeural` / `de-DE-AmalaNeural` / `es-ES-ElviraNeural`,
-overridable via `VOICE_EN`, `VOICE_DE`, `VOICE_ES` (or `VOICE_DEFAULT`).
-Rebuild the backend image afterwards so the new files are served from docker.
 
 ## Important behaviors
 
@@ -332,9 +352,9 @@ Rebuild the backend image afterwards so the new files are served from docker.
   The backend adds `users.learning_key` without deleting history. Auth and `/api/me`
   return `learningKey`, and `POST /api/learning` requires it. Clear stats returns
   a new key; older clients must reload before syncing. Guest history is preserved.
-- **Audio fallback:** missing mp3 → backend 404 → frontend uses the browser’s
-  built-in voice, so drills never break. The per-word file is just cached
-  (`Cache-Control: immutable`) for consistent pronunciation.
+- **Audio fallback:** if sanoTTS is unavailable, the browser tries its built-in
+  voice. If neither can speak the word, the learner can skip in Practice or
+  end a dictation test without recording a score.
 - **Hints are unscored:** showing a hint excludes that attempt from stats.
 - **Weakest-first mode** unlocks after spelling over half the pack at least once.
 - **Reset settings** changes appearance and app language only. **Clear stats** separately deletes learning history, tests, activity and XP.

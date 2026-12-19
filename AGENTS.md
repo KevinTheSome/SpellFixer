@@ -8,7 +8,7 @@ Help people improve their spelling and grammar across languages through short pr
 
 - **Text-first practice:** type one corrected or missing word or contraction. Exercises cover spelling patterns, commonly confused words, and apostrophes. Feedback explains the answer and gives a contrasting example.
 - **Personalized learning:** daily and skill lessons teach a rule before practice. Spaced review, delayed retries, and a mistake notebook help learners revisit mistakes.
-- **Word practice:** difficulty-graded packs, listening drills, repetition, self-tests, and personal word lists. Learners can save their own misspellings with a suggested or manually entered correction. Dictation falls back to the browser voice when recorded audio is unavailable.
+- **Word practice:** difficulty-graded packs, listening drills, repetition, self-tests, and personal word lists. Learners can save their own misspellings with a suggested or manually entered correction. Dictation uses client-side sanoTTS where enabled, with the browser voice as a fallback.
 - **Guest and account progress:** guests can practice offline after content is cached. Signed-in learners can sync progress and optionally import guest history. Settings support deleting account data or the entire account.
 - **Progress and reminders:** statistics show skill progress, mistakes, streaks, and XP. Leaderboard participation and daily reminders are opt-in. The app can be installed from a supported browser.
 
@@ -19,7 +19,7 @@ Help people improve their spelling and grammar across languages through short pr
 
 ## Before pushing code
 
-1. Rebuild and start a disposable local stack with `docker compose up --build` from the repository root. Confirm the frontend loads at `http://localhost:5173` and the API health check responds at `http://localhost:3000/health`. Follow the README's test isolation guidance and use dummy accounts.
+1. Rebuild and start a disposable local stack with `SPELLFIXER_SANO_TTS=1 docker compose up --build` from the repository root. Confirm the frontend loads at `http://localhost:5173` and the API health check responds at `http://localhost:3000/health`. Follow the README's test isolation guidance and use dummy accounts.
 2. From `backend/`, run the unit tests (`bun test`) and type check (`bunx tsc --noEmit`).
 3. Use **Playwright MCP** to smoke-test the running Docker stack in a fresh browser session. Open Practice, submit an answer, verify the feedback, and exercise the user flow affected by your change.
 4. From `e2e/`, run the full automated Playwright end-to-end suite against the Docker stack (`npx playwright test`). See the [README test setup](README.md#test) for browser installation.

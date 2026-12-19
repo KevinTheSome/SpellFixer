@@ -7,6 +7,7 @@ import WordsPage from './pages/WordsPage.vue'
 import TestPage from './pages/TestPage.vue'
 import StatisticsPage from './pages/StatisticsPage.vue'
 import SettingsPage from './pages/SettingsPage.vue'
+import SpeechDownload from './components/SpeechDownload.vue'
 
 const { t, view, mode, stats, authUser, resetStats, saveState, localSaveFailed, pendingCount, syncLearning, resetting, syncError, historyNotice } = provideSpellingApp()
 
@@ -27,6 +28,7 @@ navigator.serviceWorker?.addEventListener('message', event => {
       </div>
       <p v-if="syncError" class="shell-notice err" role="alert">{{ syncError }}</p>
       <p v-if="historyNotice" class="shell-notice muted" role="status">{{ historyNotice }}</p>
+      <SpeechDownload />
 
       <PracticePage v-if="view==='practice'" />
       <WordsPage v-else-if="view==='words'" />

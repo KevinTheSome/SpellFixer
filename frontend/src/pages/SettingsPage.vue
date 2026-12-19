@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { api } from '../api'
 import { useSpellingApp } from '../appContext'
 import PracticeReminder from '../components/PracticeReminder.vue'
+import SpeechSettings from '../components/SpeechSettings.vue'
 
 const {
   t, PRESETS, activePreset, pickPreset, theme, fonts, resetTheme, locale, resetAll,
@@ -102,6 +103,7 @@ async function confirmDeletion(removeAccount: boolean) {
         </div>
       </section>
       <section class="panel"><h3>{{ t('defSettings') }}</h3><button class="small" @click="resetAll">{{ t('resetAll') }}</button></section>
+      <SpeechSettings />
       <section class="panel">
         <h3>{{ t('privacySettings') }}</h3>
         <p><a href="/?legal=privacy" hreflang="en">{{ t('privacyPolicy') }}</a></p>

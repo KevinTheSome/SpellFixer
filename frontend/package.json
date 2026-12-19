@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc -b && vite build",
+    "build": "bun run prepare:speech && vue-tsc -b && vite build",
+    "prepare:speech": "bun scripts/prepare-speech.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

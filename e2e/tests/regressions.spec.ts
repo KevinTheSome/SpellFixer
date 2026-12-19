@@ -1,6 +1,7 @@
 import {test,expect,type Page,type Route} from '@playwright/test';
 import type {Attempt,LearningStore,SavedTest} from '../../frontend/src/learning';
 import type {Stats} from '../../frontend/src/api';
+import { mockDeviceSpeech, waitForSpeech } from './speech-fixture';
 
 const words=['friend','because','beautiful','necessary','rhythm','occasion','definitely','separate','accommodate','embarrass'];
 const packs=['en','de','es'].flatMap(locale=>['starter','intermediate'].map(name=>({id:`${locale}/${name}`,locale,name,count:10,minDifficulty:1,maxDifficulty:3})));
@@ -21,7 +22,6 @@ function stubApi(accounts:Record<string,Account>={}) {
     if(method==='OPTIONS') return route.fulfill({status:204,headers:cors});
     if(path==='/api/packs') json=packs;
     else if(path.startsWith('/api/packs/')) json=words.map(word=>({word,locale:path.split('/')[3],difficulty:1}));
-    else if(path.startsWith('/api/audio/')) {status=404;json={error:'no audio'}}
     else if(path==='/api/leaderboard') json=[];
     else if(path==='/api/auth/login' || path==='/api/auth/register') {
       const username=req.postDataJSON().username;
@@ -80,6 +80,7 @@ for(const account of [false,true]) test(`settings reset preserves ${account?'acc
 });
 
 for(const switchLanguage of [false,true]) test(`weakest mode ${switchLanguage?'uses each saved word language':'handles unseen word weights'}`,async({page})=>{
+  await mockDeviceSpeech(page);
   const answers=words.slice(0,3).map(word=>attempt(word));
   await page.route('**/api/**',stubApi());
   await page.addInitScript(({words,answers})=>{
@@ -95,7 +96,7 @@ for(const switchLanguage of [false,true]) test(`weakest mode ${switchLanguage?'u
   }
   const weak=page.getByRole('button',{name:'Weakest first',exact:true});await expect(weak).toBeEnabled();await weak.click();
   await page.locator('input.spell').fill('friend');await page.getByRole('button',{name:'Check',exact:true}).click();
-  const next=page.waitForRequest(r=>r.url().includes('/api/audio/en/friend'));
+  const next=waitForSpeech(page, spoken=>spoken.locale==='en' && spoken.word==='friend');
   await page.getByRole('button',{name:'Next →',exact:true}).click();await next;
 });
 
@@ -234,6 +235,7 @@ test('invalid historical answers stay local while valid answers continue syncing
 });
 
 test('test loading freezes language selection and rejects oversized answers before recording',async({page})=>{
+  await mockDeviceSpeech(page);
   await page.route('**/api/**',stubApi());
   let release!:()=>void;const held=new Promise<void>(resolve=>{release=resolve});
   await page.route('**/api/packs/en/*',async r=>{await held;await r.fallback()});
@@ -244,7 +246,7 @@ test('test loading freezes language selection and rejects oversized answers befo
   await page.locator('input.spell').evaluate((input:HTMLInputElement)=>{input.value='a'.repeat(201);input.dispatchEvent(new Event('input',{bubbles:true}))});
   await page.getByRole('button',{name:'Check',exact:true}).click();await expect(page.getByRole('alert')).toContainText('Use 1–200 characters');
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('st-learning')!).guest.attempts)).toEqual([]);
-  const english=page.waitForRequest(r=>r.url().includes('/api/audio/en/'));
+  const english=waitForSpeech(page, spoken=>spoken.locale==='en');
   await page.getByRole('button',{name:'Speak test word',exact:true}).click();await english;
 });
 

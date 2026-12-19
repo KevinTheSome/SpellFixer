@@ -6,7 +6,7 @@ const {
   t, locale, testWords, testLocales, testLocale, testLoading, langName, testLevel, startSelfTest,
   packsLoading, testFinished, testIndex, speak, testCurrent, submitTestAnswer, testInput,
   testFeedback, resetting, testPercent, testCorrect, resetSelfTest, testAnswers, practiceTestMistakes,
-  store, visibleTestResults,
+  store, visibleTestResults, speechError,
 } = useSpellingApp()
 </script>
 
@@ -30,6 +30,8 @@ const {
           <span class="test-progress-bar"><span :style="{ width: ((testIndex + 1) / testWords.length * 100) + '%' }" /></span>
         </div>
         <button class="speak" @click="speak(false, testCurrent?.word, testCurrent?.locale)" aria-label="Speak test word"><span class="speak-icon">🔊</span> {{ t('listen') }}</button>
+        <p v-if="speechError" role="status">{{ t(speechError) }}</p>
+        <button v-if="speechError === 'speechUnavailable'" class="small secondary" type="button" @click="resetSelfTest">{{ t('speechEndTest') }}</button>
         <form @submit.prevent="submitTestAnswer" class="form">
           <input v-model="testInput" :placeholder="testFeedback==='idle' ? t('typeph') : testFeedback==='correct' ? t('correct') : `${t('was')}: ${testCurrent?.word}`" :class="['spell', testFeedback]" :disabled="testFeedback==='correct' || resetting" maxlength="200" aria-label="Your test spelling" autocomplete="off" autocapitalize="off" spellcheck="false" />
           <button :class="['cta', testFeedback]" type="submit" :disabled="resetting">{{ testFeedback==='idle' ? t('check') : testIndex===testWords.length-1 ? t('finish') : t('next') }}</button>

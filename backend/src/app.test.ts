@@ -32,7 +32,7 @@ test("health, preflight, packs and missing content remain public", async () => {
   expect(curriculum.skills).toHaveLength(3);
   expect(curriculum.exercises.length).toBeGreaterThanOrEqual(30);
   expect((await request("/api/packs/en/missing-pack")).status).toBe(404);
-  expect((await request("/api/audio/en/missing-audio")).status).toBe(404);
+  expect((await request("/api/audio/en/beautiful")).status).toBe(404);
   expect((await request("/missing")).status).toBe(404);
   expect(sql).not.toHaveBeenCalled();
 });
